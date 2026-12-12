@@ -55,6 +55,7 @@ appsettings.Development.json
 appsettings.Production.json
 backend-publish.zip
 publish_out/
+**/Properties/PublishProfiles/
 *.env
 *.env.local
 .env
