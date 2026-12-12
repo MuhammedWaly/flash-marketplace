@@ -113,19 +113,11 @@ export function AdminLayout() {
         <div className="flex flex-col flex-1">
           {/* Brand header */}
           <div className="px-6 py-5 border-b border-rule flex items-center justify-between">
-            <Link to="/admin" className="flex items-center gap-2.5 group">
-              <BrandLogo size="md" showWordmark={false} />
-              <div>
-                <span
-                  dir="ltr"
-                  className="font-extrabold italic text-base tracking-tight text-ink group-hover:text-accent transition-colors block leading-none"
-                >
-                  Flash
-                </span>
-                <span className="text-[11px] text-ink-muted block font-medium mt-1">
-                  لوحة الإدارة المركزية
-                </span>
-              </div>
+            <Link to="/admin" className="flex flex-col items-start group">
+              <BrandLogo size="sm" />
+              <span className="text-[11px] text-ink-muted block font-medium mt-1.5">
+                لوحة الإدارة المركزية
+              </span>
             </Link>
 
             {isMobileNavOpen && (
