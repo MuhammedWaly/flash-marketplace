@@ -38,24 +38,21 @@ namespace Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendor
 
             var todayUtc = DateTime.UtcNow.Date;
 
-            var ordersQuery = context.Orders
+            var orderCounts = await context.Orders
                 .AsNoTracking()
-                .Where(o => o.ResturantId == restaurant.Id);
-
-            var todayOrdersCount = await ordersQuery
-                .CountAsync(o => o.CreatedAt >= todayUtc, cancellationToken);
-
-            var pendingOrdersCount = await ordersQuery
-                .CountAsync(o => o.Status == OrderStatus.Pending, cancellationToken);
-
-            var activeOrdersCount = await ordersQuery
-                .CountAsync(o => o.Status == OrderStatus.Processing || o.Status == OrderStatus.Shipped, cancellationToken);
-
-            var completedOrdersCount = await ordersQuery
-                .CountAsync(o => o.Status == OrderStatus.Delivered, cancellationToken);
-
-            var totalOrdersCount = await ordersQuery
-                .CountAsync(cancellationToken);
+                .Where(o => o.ResturantId == restaurant.Id
+                    && (o.PaymentStatus == PaymentStatus.Paid
+                        || (o.PaymentMethod != "CreditCard" && o.PaymentMethod != "Stripe")))
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    Today = g.Count(o => o.CreatedAt >= todayUtc),
+                    Pending = g.Count(o => o.Status == OrderStatus.Pending),
+                    Active = g.Count(o => o.Status == OrderStatus.Processing || o.Status == OrderStatus.Shipped),
+                    Completed = g.Count(o => o.Status == OrderStatus.Delivered),
+                    Total = g.Count()
+                })
+                .FirstOrDefaultAsync(cancellationToken);
 
             var totalRevenue = merchant?.Balance ?? 0m;
 
@@ -63,14 +60,14 @@ namespace Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendor
                 restaurant.Id,
                 restaurant.Name,
                 totalRevenue,
-                todayOrdersCount,
-                pendingOrdersCount,
-                activeOrdersCount,
+                orderCounts?.Today ?? 0,
+                orderCounts?.Pending ?? 0,
+                orderCounts?.Active ?? 0,
                 restaurant.AverageRating,
                 restaurant.ReviewCount,
                 restaurant.IsOpen,
-                completedOrdersCount,
-                totalOrdersCount
+                orderCounts?.Completed ?? 0,
+                orderCounts?.Total ?? 0
             );
         }
     }

@@ -45,7 +45,11 @@ namespace Multi_Vendor_Marketplace.Application.Features.Orders.Commands.UpdateOr
                         var merchantTotalEarnings = order.OrderItems.Sum(i => i.MerchantEarnings);
                         if (merchantTotalEarnings > 0)
                         {
-                            merchant.AdjustBalance(merchantTotalEarnings);
+                            var adjustResult = merchant.AdjustBalance(merchantTotalEarnings);
+                            if (adjustResult.IsError)
+                            {
+                                return adjustResult.Errors;
+                            }
                         }
                     }
                 }

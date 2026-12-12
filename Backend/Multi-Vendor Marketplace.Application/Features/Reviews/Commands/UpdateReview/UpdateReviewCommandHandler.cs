@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Application.Features.Reviews.Dtos;
+using Multi_Vendor_Marketplace.Application.Features.Reviews.Helpers;
 using Multi_Vendor_Marketplace.Domain.Common.Result;
 using Multi_Vendor_Marketplace.Domain.Review;
 using System;
@@ -46,23 +47,15 @@ namespace Multi_Vendor_Marketplace.Application.Features.Reviews.Commands.UpdateR
                 return updateResult.Errors;
             }
 
-            // Recalculate Restaurant Rating
+            // Recalculate Restaurant Rating in SQL
             if (review.ResturantId.HasValue)
             {
-                var resturant = await context.Resturants
-                    .FirstOrDefaultAsync(r => r.Id == review.ResturantId.Value, cancellationToken);
-
-                if (resturant is not null)
-                {
-                    var allRatings = await context.Reviews
-                        .Where(r => r.ResturantId == review.ResturantId.Value)
-                        .Select(r => r.Id == review.Id ? command.Rating : r.Rating)
-                        .ToListAsync(cancellationToken);
-
-                    var count = allRatings.Count;
-                    var avg = count > 0 ? (decimal)allRatings.Sum() / count : 0;
-                    resturant.UpdateRating(Math.Round(avg, 2), count);
-                }
+                await RestaurantRatingUpdater.RecalculateAsync(
+                    context,
+                    review.ResturantId.Value,
+                    loadedRestaurant: review.Resturant,
+                    updatedReview: (review.Id, command.Rating),
+                    cancellationToken: cancellationToken);
             }
 
             await context.SaveChangesAsync(cancellationToken);

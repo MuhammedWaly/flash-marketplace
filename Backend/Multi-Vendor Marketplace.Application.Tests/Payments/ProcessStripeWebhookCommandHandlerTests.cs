@@ -132,7 +132,8 @@ namespace Multi_Vendor_Marketplace.Application.Tests.Payments
             Assert.Equal("pi_test_success_999", updatedPayment.StripePaymentIntentId);
 
             var updatedMerchant = context.Merchants.First(m => m.Id == merchant.Id);
-            Assert.Equal(100m, updatedMerchant.Balance);
+            // Merchant balance is credited on order delivery, not on payment success.
+            Assert.Equal(0m, updatedMerchant.Balance);
 
             Assert.True(context.ProcessedWebhookEvents.Any(e => e.EventId == eventId));
         }

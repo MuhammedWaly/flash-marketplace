@@ -47,7 +47,7 @@ namespace Multi_Vendor_Marketplace.Application.Common.Behaviors
 
             if (permissionsRequired.Count != 0)
             {
-                var userPermissions = await permissionService.GetPermissionsForUserAsync(currentUserService.UserId);
+                var userPermissions = await permissionService.GetPermissionsForUserAsync(currentUserService.UserId, cancellationToken);
 
                 var hasAllPermissions = permissionsRequired.All(p => userPermissions.Contains(p));
                 if (!hasAllPermissions)

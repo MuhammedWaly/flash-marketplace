@@ -23,7 +23,11 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [EnableRateLimiting(RateLimiterExtensions.CheckoutPolicy)]
         public async Task<IActionResult> Checkout([FromBody] CheckoutRequest request)
         {
-            var command = new CheckoutCommand(request.ShippingAddress, request.PaymentMethod);
+            var command = new CheckoutCommand(
+                request.ShippingAddress,
+                request.PaymentMethod,
+                request.DeliveryLatitude,
+                request.DeliveryLongitude);
             var result = await mediator.Send(command);
 
             return result.Match(

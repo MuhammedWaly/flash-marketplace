@@ -9,6 +9,7 @@ using Multi_Vendor_Marketplace.Application.Features.Admin.Merchants.Commands.App
 using Multi_Vendor_Marketplace.Application.Features.Admin.Merchants.Commands.RejectMerchant;
 using Multi_Vendor_Marketplace.Application.Features.Admin.Merchants.Commands.ToggleMerchantStatus;
 using Multi_Vendor_Marketplace.Application.Features.Admin.Merchants.Queries.GetAdminMerchants;
+using Multi_Vendor_Marketplace.Contracts.Admin;
 using Multi_Vendor_Marketplace.Domain.Common;
 using System;
 using System.Threading;
@@ -52,8 +53,6 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
                 Problem
             );
         }
-
-        public record RejectMerchantRequest(string? Reason);
 
         [HttpPut("merchants/{id:guid}/reject")]
         public async Task<IActionResult> RejectMerchant(
@@ -112,8 +111,6 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
             );
         }
 
-        public record UpdateCommissionRequest(decimal CommissionRate);
-
         [HttpPut("merchants/{id:guid}/commission")]
         public async Task<IActionResult> UpdateCommission(
             Guid id,
@@ -128,14 +125,6 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
                 Problem
             );
         }
-
-        public record RecordPayoutRequest(
-            Guid MerchantId,
-            decimal Amount,
-            string Method,
-            string? ReferenceNumber = null,
-            string? Notes = null
-        );
 
         [HttpPost("finance/payout")]
         public async Task<IActionResult> RecordPayout(

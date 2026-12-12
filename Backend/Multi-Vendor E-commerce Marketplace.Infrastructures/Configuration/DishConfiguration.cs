@@ -1,9 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Multi_Vendor_Marketplace.Domain.Dishes;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace Multi_Vendor_Marketplace.Infrastructures.Configuration
 {
@@ -24,12 +21,14 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Configuration
                 .IsRequired()
                 .HasColumnType("decimal(18,2)");
 
+            // Additional properties (merged from AppDbContext)
+            builder.Property(d => d.ImageUrl).HasMaxLength(500);
+            builder.HasIndex(d => d.Name);
+            builder.HasIndex(d => d.Price);
+
             builder.HasOne(d => d.Resturant)
                 .WithMany(r => r.Dishes)
                 .HasForeignKey(d => d.ResturantId);
-
-            
-                
         }
     }
 }

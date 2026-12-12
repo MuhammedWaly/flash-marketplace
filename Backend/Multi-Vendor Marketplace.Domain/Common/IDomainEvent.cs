@@ -1,8 +1,8 @@
-using MediatR;
+using System;
 
 namespace Multi_Vendor_Marketplace.Domain.Common
 {
-    public interface IDomainEvent : INotification
+    public interface IDomainEvent
     {
         Guid EventId => Guid.NewGuid();
         DateTime OccurredOn => DateTime.UtcNow;

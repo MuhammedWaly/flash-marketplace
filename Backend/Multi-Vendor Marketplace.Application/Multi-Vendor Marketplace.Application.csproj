@@ -10,10 +10,13 @@
   <ItemGroup>
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
+    <PackageReference Include="MassTransit.Abstractions" Version="8.5.7" />
+    <PackageReference Include="MediatR" Version="12.5.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Multi-Vendor Marketplace.Contracts\Multi-Vendor Marketplace.Contracts.csproj" />
     <ProjectReference Include="..\Multi-Vendor Marketplace.Domain\Multi-Vendor Marketplace.Domain.csproj" />
   </ItemGroup>
 

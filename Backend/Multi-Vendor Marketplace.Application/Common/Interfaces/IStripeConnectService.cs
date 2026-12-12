@@ -39,9 +39,22 @@ namespace Multi_Vendor_Marketplace.Application.Common.Interfaces
         string? PaymentIntentId
     );
 
+    public record StripeCheckoutSessionStatusDto(
+        string SessionId,
+        string PaymentStatus,
+        string Status,
+        string? PaymentIntentId
+    );
+
     public interface IStripeConnectService
     {
         bool AllowTestCheckoutWithoutSeller { get; }
+
+        /// <summary>Base URL of the frontend app used to build Stripe redirect URLs (e.g. https://app.example.com).</summary>
+        string FrontendBaseUrl { get; }
+
+        /// <summary>Configured Stripe currency code (e.g. "egp").</summary>
+        string Currency { get; }
 
         Task<string> CreateExpressConnectedAccountAsync(
             string email,
@@ -63,6 +76,11 @@ namespace Multi_Vendor_Marketplace.Application.Common.Interfaces
 
         Task<StripeCheckoutSessionResult> CreateDestinationCheckoutSessionAsync(
             CreateStripeCheckoutSessionParams parameters,
+            CancellationToken cancellationToken = default
+        );
+
+        Task<StripeCheckoutSessionStatusDto?> GetCheckoutSessionStatusAsync(
+            string sessionId,
             CancellationToken cancellationToken = default
         );
 

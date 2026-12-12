@@ -1,0 +1,21 @@
+# تجاهل مخرجات البناء المحلية الخاصة بنظام Windows
+**/bin/
+**/obj/
+**/out/
+
+# تجاهل إعدادات المحررات وملفات Git
+.git/
+.vs/
+.vscode/
+.idea/
+
+# تجاهل ملفات السجلات والملفات السرية المحلية
+**/Logs/
+*.log
+*.env
+**/appsettings.Development.json
+**/appsettings.Local.json
+
+# تجاهل ملفات التوثيق غير اللازمة لبناء الكود
+*.docx
+*.md

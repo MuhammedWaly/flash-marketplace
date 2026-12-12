@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Multi_Vendor_Marketplace.Api.Extensions;
 using Multi_Vendor_Marketplace.Api.Models;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Application.Features.Dishes.Commands.CreateDish;
@@ -47,13 +48,8 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> CreateDish([FromQuery] Guid resturantId, [FromForm] CreateDishFormRequest request, CancellationToken cancellationToken)
         {
-            string? imageUrl = request.ImageUrl;
-            var uploadFile = request.GetUploadFile();
-            if (uploadFile != null && uploadFile.Length > 0)
-            {
-                using var stream = uploadFile.OpenReadStream();
-                imageUrl = await fileStorageService.SaveImageAsync(stream, uploadFile.FileName, "dishes", cancellationToken);
-            }
+            var imageUrl = await request.GetUploadFile()
+                .SaveIfPresentAsync(fileStorageService, "dishes", request.ImageUrl, cancellationToken);
 
             var command = new CreateDishCommand(resturantId, request.Name, request.Description, request.Price, imageUrl);
             var result = await mediator.Send(command, cancellationToken);
@@ -84,13 +80,8 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> UpdateDish(Guid dishId, [FromQuery] Guid resturantId, [FromForm] UpdateDishFormRequest request, CancellationToken cancellationToken)
         {
-            string? imageUrl = request.ImageUrl;
-            var uploadFile = request.GetUploadFile();
-            if (uploadFile != null && uploadFile.Length > 0)
-            {
-                using var stream = uploadFile.OpenReadStream();
-                imageUrl = await fileStorageService.SaveImageAsync(stream, uploadFile.FileName, "dishes", cancellationToken);
-            }
+            var imageUrl = await request.GetUploadFile()
+                .SaveIfPresentAsync(fileStorageService, "dishes", request.ImageUrl, cancellationToken);
 
             var command = new UpdateDishCommand(resturantId, dishId, request.Name, request.Description, request.Price, imageUrl);
             var result = await mediator.Send(command, cancellationToken);

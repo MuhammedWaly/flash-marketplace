@@ -1,6 +1,8 @@
 using MediatR;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
+using Multi_Vendor_Marketplace.Application.Common.Options;
 using Multi_Vendor_Marketplace.Application.Features.Authentication.Dtos;
 using Multi_Vendor_Marketplace.Domain.Common;
 using Multi_Vendor_Marketplace.Domain.Common.Result;
@@ -18,7 +20,8 @@ namespace Multi_Vendor_Marketplace.Application.Features.Authentication.Commands.
     public class RegisterRestaurantOwnerCommandHandler(
         UserManager<User> userManager,
         IJwtProvider jwtProvider,
-        IAppDbContext context) : IRequestHandler<RegisterRestaurantOwnerCommand, Result<AuthResponse>>
+        IAppDbContext context,
+        IOptions<PlatformOptions>? platformOptions = null) : IRequestHandler<RegisterRestaurantOwnerCommand, Result<AuthResponse>>
     {
         public async Task<Result<AuthResponse>> Handle(RegisterRestaurantOwnerCommand command, CancellationToken cancellationToken)
         {
@@ -53,7 +56,7 @@ namespace Multi_Vendor_Marketplace.Application.Features.Authentication.Commands.
                 command.Email,
                 command.PhoneNumber,
                 user.Id,
-                commissionRate: 15.0m, // Default platform commission rate (15%)
+                commissionRate: (platformOptions?.Value ?? new PlatformOptions()).DefaultCommissionRate,
                 description: command.Description,
                 logoUrl: command.LogoUrl);
 

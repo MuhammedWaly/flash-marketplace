@@ -37,7 +37,9 @@ namespace Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendor
 
             var query = context.Orders
                 .AsNoTracking()
-                .Where(o => o.ResturantId == restaurant.Id);
+                .Where(o => o.ResturantId == restaurant.Id
+                    && (o.PaymentStatus == PaymentStatus.Paid
+                        || (o.PaymentMethod != "CreditCard" && o.PaymentMethod != "Stripe")));
 
             var statusFilter = request.Status?.Trim().ToLowerInvariant();
             query = statusFilter switch

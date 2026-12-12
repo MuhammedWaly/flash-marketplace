@@ -1,19 +1,44 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Caching.Hybrid;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Domain.Common;
 using Multi_Vendor_Marketplace.Domain.Users;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Multi_Vendor_Marketplace.Infrastructures.Authentication
 {
     public class PermissionService(
         UserManager<User> userManager,
-        RoleManager<IdentityRole> roleManager) : IPermissionService
+        RoleManager<IdentityRole> roleManager,
+        HybridCache? cache = null) : IPermissionService
     {
-        public async Task<HashSet<string>> GetPermissionsForUserAsync(string userId)
+        private static readonly HybridCacheEntryOptions PermissionCacheOptions = new()
+        {
+            Expiration = TimeSpan.FromMinutes(5),
+            LocalCacheExpiration = TimeSpan.FromMinutes(2)
+        };
+
+        public async Task<HashSet<string>> GetPermissionsForUserAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            if (cache is null)
+            {
+                return await LoadPermissionsFromStoreAsync(userId);
+            }
+
+            var cached = await cache.GetOrCreateAsync(
+                $"permissions:{userId}",
+                async _ => (await LoadPermissionsFromStoreAsync(userId)).ToList(),
+                options: PermissionCacheOptions,
+                cancellationToken: cancellationToken);
+
+            return [.. cached];
+        }
+
+        private async Task<HashSet<string>> LoadPermissionsFromStoreAsync(string userId)
         {
             var user = await userManager.FindByIdAsync(userId);
             if (user is null)

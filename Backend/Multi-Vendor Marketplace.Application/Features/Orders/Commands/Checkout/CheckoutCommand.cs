@@ -6,6 +6,8 @@ namespace Multi_Vendor_Marketplace.Application.Features.Orders.Commands.Checkout
 {
     public sealed record CheckoutCommand(
         string ShippingAddress,
-        string? PaymentMethod = "CashOnDelivery"
+        string? PaymentMethod = "CashOnDelivery",
+        double? DeliveryLatitude = null,
+        double? DeliveryLongitude = null
     ) : IRequest<Result<OrderDto>>;
 }

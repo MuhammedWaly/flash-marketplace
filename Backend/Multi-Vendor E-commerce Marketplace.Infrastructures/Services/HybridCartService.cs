@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Logging;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Application.Features.Cart.Dtos;
 using System;
@@ -7,7 +8,9 @@ using System.Threading.Tasks;
 
 namespace Multi_Vendor_Marketplace.Infrastructures.Services
 {
-    public class HybridCartService(HybridCache cache) : ICartService
+    public class HybridCartService(
+        HybridCache cache,
+        ILogger<HybridCartService>? logger = null) : ICartService
     {
         private static readonly HybridCacheEntryOptions CartCacheOptions = new()
         {
@@ -30,9 +33,9 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Services
                     cancellationToken: cancellationToken
                 );
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Fallback if distributed cache throws connection error
+                logger?.LogWarning(ex, "Failed to retrieve cart from cache for customer {CustomerId}; falling back to empty cart.", customerId);
                 return new CartDto { CustomerId = customerId };
             }
         }
@@ -44,9 +47,9 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Services
             {
                 await cache.SetAsync(key, cart, options: CartCacheOptions, cancellationToken: cancellationToken);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Suppress L2 write errors if distributed cache is temporarily unreachable
+                logger?.LogWarning(ex, "Failed to persist cart to cache for customer {CustomerId}.", cart.CustomerId);
             }
             return cart;
         }
@@ -58,9 +61,9 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Services
             {
                 await cache.RemoveAsync(key, cancellationToken);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Suppress L2 deletion timeout if Redis is offline or disconnected
+                logger?.LogWarning(ex, "Failed to remove cart key from cache for customer {CustomerId}.", customerId);
             }
 
             try
@@ -68,9 +71,9 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Services
                 // Explicitly overwrite with empty cart so L1 and L2 will immediately reflect empty state
                 await cache.SetAsync(key, new CartDto { CustomerId = customerId }, options: CartCacheOptions, cancellationToken: cancellationToken);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Fallback suppress
+                logger?.LogWarning(ex, "Failed to overwrite cleared cart in cache for customer {CustomerId}.", customerId);
             }
         }
     }

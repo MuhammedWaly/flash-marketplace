@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Multi_Vendor_Marketplace.Api.Extensions;
 using Multi_Vendor_Marketplace.Api.Hubs;
@@ -46,24 +47,39 @@ namespace Multi_Vendor_Marketplace.Api
                 builder.Services.AddExceptionHandler<CustomExceptionHandler>();
                 builder.Services.AddProblemDetails();
 
+                // Forwarded Headers for Reverse Proxies / Cloud Hosting (IIS, MonsterASP, Nginx, Cloudflare)
+                builder.Services.Configure<ForwardedHeadersOptions>(options =>
+                {
+                    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                    options.KnownIPNetworks.Clear();
+                    options.KnownProxies.Clear();
+                });
+
                 // Rate Limiting (Abuse Prevention & DoS Protection)
                 builder.Services.AddAppRateLimiting();
 
                 // CORS Configuration for Frontend Integration
-                builder.Services.AddAppCors();
+                builder.Services.AddAppCors(builder.Configuration, builder.Environment);
 
                 builder.Services.AddControllers();
+                builder.Services.AddHealthChecks();
 
                 // Swagger Configuration
                 builder.Services.AddSwaggerConfiguration();
 
                 var app = builder.Build();
 
-                // Seed Roles, Permissions, and Rich Demo Data
+                // Seed Roles, Permissions, and Optional Demo Data
                 using (var scope = app.Services.CreateScope())
                 {
-                    await MarketplaceDataSeeder.SeedDemoDataAsync(scope.ServiceProvider);
+                    await MarketplaceDataSeeder.SeedDemoDataAsync(
+                        scope.ServiceProvider,
+                        builder.Configuration,
+                        app.Environment);
                 }
+
+                // Process X-Forwarded-For / X-Forwarded-Proto before logging, HTTPS redirect, and IP rate limiting
+                app.UseForwardedHeaders();
 
                 // Global Exception Handler & Serilog Request Logging
                 app.UseExceptionHandler();
@@ -107,12 +123,14 @@ namespace Multi_Vendor_Marketplace.Api
 
                 app.MapControllers();
                 app.MapHub<OrderHub>("/hubs/orders");
+                app.MapHealthChecks("/health");
 
                 await app.RunAsync();
             }
             catch (Exception ex) when (ex is not HostAbortedException)
             {
                 Log.Fatal(ex, "Application terminated unexpectedly during startup.");
+                Environment.ExitCode = 1;
             }
             finally
             {

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Multi_Vendor_Marketplace.Application.Features.Payments.Commands.ProcessWebhook;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Multi_Vendor_Marketplace.Api.Controllers
@@ -14,7 +15,7 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
     public class StripeWebhooksController(IMediator mediator) : ControllerBase
     {
         [HttpPost]
-        public async Task<IActionResult> HandleWebhook()
+        public async Task<IActionResult> HandleWebhook(CancellationToken cancellationToken)
         {
             var signatureHeader = Request.Headers["Stripe-Signature"].ToString();
             if (string.IsNullOrWhiteSpace(signatureHeader))
@@ -25,7 +26,7 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
             string rawBody;
             using (var reader = new StreamReader(Request.Body))
             {
-                rawBody = await reader.ReadToEndAsync();
+                rawBody = await reader.ReadToEndAsync(cancellationToken);
             }
 
             if (string.IsNullOrWhiteSpace(rawBody))
@@ -34,7 +35,7 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
             }
 
             var command = new ProcessStripeWebhookCommand(rawBody, signatureHeader);
-            var result = await mediator.Send(command);
+            var result = await mediator.Send(command, cancellationToken);
 
             if (result.IsError)
             {

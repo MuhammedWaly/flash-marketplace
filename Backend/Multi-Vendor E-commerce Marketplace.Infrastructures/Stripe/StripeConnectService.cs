@@ -34,6 +34,10 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Stripe
 
         public bool AllowTestCheckoutWithoutSeller => _settings.AllowTestCheckoutWithoutSeller;
 
+        public string FrontendBaseUrl => _settings.FrontendBaseUrl;
+
+        public string Currency => _settings.Currency;
+
         public async Task<string> CreateExpressConnectedAccountAsync(
             string email,
             string businessName,
@@ -218,6 +222,32 @@ namespace Multi_Vendor_Marketplace.Infrastructures.Stripe
             {
                 _logger.LogError(ex, "Failed to create destination checkout session for Order {OrderId}: {Message}", parameters.OrderId, ex.Message);
                 throw;
+            }
+        }
+
+        public async Task<StripeCheckoutSessionStatusDto?> GetCheckoutSessionStatusAsync(
+            string sessionId,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(sessionId))
+            {
+                return null;
+            }
+
+            try
+            {
+                var session = await _sessionService.GetAsync(sessionId, cancellationToken: cancellationToken);
+                return new StripeCheckoutSessionStatusDto(
+                    session.Id,
+                    session.PaymentStatus ?? string.Empty,
+                    session.Status ?? string.Empty,
+                    session.PaymentIntentId
+                );
+            }
+            catch (StripeException ex)
+            {
+                _logger.LogWarning(ex, "Failed to retrieve Stripe checkout session {SessionId}: {Message}", sessionId, ex.Message);
+                return null;
             }
         }
 

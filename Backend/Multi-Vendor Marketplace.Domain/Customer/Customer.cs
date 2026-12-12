@@ -24,7 +24,6 @@ namespace Multi_Vendor_Marketplace.Domain.Customer
         public ICollection<Addres.Address> Addresses { get; private set; } = [];
         public ICollection<Order.Order> Orders { get; private set; } = [];
         public ICollection<Review.Review> Reviews { get; private set; } = [];
-        public Cart.Cart? Cart { get; private set; }
 
         private Customer()
         {

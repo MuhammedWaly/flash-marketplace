@@ -1,4 +1,10 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".dockerignore" />
+    <File Path=".env" />
+    <File Path="docker-compose.yml" />
+    <File Path="Dockerfile" />
+  </Folder>
   <Project Path="Multi-Vendor E-commerce Marketplace.Infrastructures/Multi-Vendor Marketplace.Infrastructures.csproj" />
   <Project Path="Multi-Vendor Marketplace.Api/Multi-Vendor Marketplace.Api.csproj" />
   <Project Path="Multi-Vendor Marketplace.Application.Tests/Multi-Vendor Marketplace.Application.Tests.csproj" />

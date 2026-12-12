@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Application.Features.Reviews.Dtos;
+using Multi_Vendor_Marketplace.Application.Features.Reviews.Helpers;
 using Multi_Vendor_Marketplace.Domain.Common.Result;
 using Multi_Vendor_Marketplace.Domain.Dishes;
 using Multi_Vendor_Marketplace.Domain.Order;
@@ -70,7 +71,7 @@ namespace Multi_Vendor_Marketplace.Application.Features.Reviews.Commands.CreateR
 
             // Option (A): Verified Purchase check - Customer must have a delivered order from this restaurant/dish
             var hasDeliveredOrder = await context.Orders
-                .Include(o => o.OrderItems)
+                .AsNoTracking()
                 .AnyAsync(o => o.CustomerId == customer.Id
                                && o.Status == OrderStatus.Delivered
                                && (!resturantId.HasValue || o.ResturantId == resturantId)
@@ -113,23 +114,14 @@ namespace Multi_Vendor_Marketplace.Application.Features.Reviews.Commands.CreateR
             var review = reviewResult.Value;
             context.Reviews.Add(review);
 
-            // Update Restaurant Aggregated Rating & Count
+            // Update Restaurant Aggregated Rating & Count in SQL
             if (resturantId.HasValue)
             {
-                var resturant = await context.Resturants
-                    .FirstOrDefaultAsync(r => r.Id == resturantId.Value, cancellationToken);
-
-                if (resturant is not null)
-                {
-                    var existingRatings = await context.Reviews
-                        .Where(r => r.ResturantId == resturantId.Value)
-                        .Select(r => r.Rating)
-                        .ToListAsync(cancellationToken);
-
-                    var newCount = existingRatings.Count + 1;
-                    var newAverage = (decimal)(existingRatings.Sum() + command.Rating) / newCount;
-                    resturant.UpdateRating(Math.Round(newAverage, 2), newCount);
-                }
+                await RestaurantRatingUpdater.RecalculateAsync(
+                    context,
+                    resturantId.Value,
+                    addedRating: command.Rating,
+                    cancellationToken: cancellationToken);
             }
 
             await context.SaveChangesAsync(cancellationToken);

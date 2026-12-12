@@ -103,7 +103,7 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         }
 
         [HttpPost("logout")]
-        [Authorize]
+        [AllowAnonymous]
         public async Task<IActionResult> Logout([FromBody] LogoutRequest? request)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);

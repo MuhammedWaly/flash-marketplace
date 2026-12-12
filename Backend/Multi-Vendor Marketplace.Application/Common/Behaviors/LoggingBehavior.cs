@@ -18,7 +18,8 @@ namespace Multi_Vendor_Marketplace.Application.Common.Behaviors
         {
             var requestName = typeof(TRequest).Name;
 
-            logger.LogInformation("Handling {RequestName} {@Request}", requestName, request);
+            // The request payload is intentionally NOT logged: commands such as Login/Register carry passwords.
+            logger.LogInformation("Handling {RequestName}", requestName);
 
             var stopwatch = Stopwatch.StartNew();
 

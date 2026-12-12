@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Application.Features.Reviews.Dtos;
+using Multi_Vendor_Marketplace.Application.Features.Reviews.Helpers;
 using Multi_Vendor_Marketplace.Domain.Common.Result;
 using Multi_Vendor_Marketplace.Domain.Order;
 using Multi_Vendor_Marketplace.Domain.Review;
@@ -89,17 +90,13 @@ namespace Multi_Vendor_Marketplace.Application.Features.Orders.Commands.RateOrde
             var review = reviewResult.Value;
             context.Reviews.Add(review);
 
-            // Update Restaurant Aggregated Rating
-            var existingRatings = await context.Reviews
-                .Where(r => r.ResturantId == restaurant.Id)
-                .Select(r => r.Rating)
-                .ToListAsync(cancellationToken);
-
-            var allRatings = existingRatings.Append(command.Rating).ToList();
-            var newCount = allRatings.Count;
-            var newAverage = Math.Round((decimal)allRatings.Average(), 2);
-
-            restaurant.UpdateRating(newAverage, newCount);
+            // Update Restaurant Aggregated Rating in SQL
+            await RestaurantRatingUpdater.RecalculateAsync(
+                context,
+                restaurant.Id,
+                loadedRestaurant: restaurant,
+                addedRating: command.Rating,
+                cancellationToken: cancellationToken);
 
             await context.SaveChangesAsync(cancellationToken);
 

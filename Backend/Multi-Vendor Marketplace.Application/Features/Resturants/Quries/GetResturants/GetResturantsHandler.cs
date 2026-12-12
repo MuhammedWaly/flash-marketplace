@@ -5,11 +5,7 @@ using Multi_Vendor_Marketplace.Application.Common.Models;
 using Multi_Vendor_Marketplace.Application.Features.Resturants.Dtos;
 using Multi_Vendor_Marketplace.Application.Features.Resturants.Mappers;
 using Multi_Vendor_Marketplace.Domain.Common.Result;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+
 
 namespace Multi_Vendor_Marketplace.Application.Features.Resturants.Quries.GetResturants
 {
@@ -46,7 +42,6 @@ namespace Multi_Vendor_Marketplace.Application.Features.Resturants.Quries.GetRes
             var queryable = _context.Resturants
                 .AsNoTracking()
                 .Where(r => !string.IsNullOrWhiteSpace(r.category) && r.category.ToLower() != "string" && activeMerchants.Any(m => m.UserId == r.OwnerId))
-                .Include(r => r.Dishes)
                 .AsQueryable();
              
             if (!string.IsNullOrWhiteSpace(query.Category))
@@ -58,54 +53,91 @@ namespace Multi_Vendor_Marketplace.Application.Features.Resturants.Quries.GetRes
             bool hasLocation = custLat.HasValue && custLng.HasValue;
 
             int totalCount;
-            List<ResturantDto> pagedDtos;
+            List<Domain.Resturants.Resturant> pagedRestaurants;
 
             if (hasLocation)
             {
-                // When location is available, load matching restaurants to compute distance accurately and sort before pagination
-                var allRestaurants = await queryable.ToListAsync(cancellationToken);
-                var dtos = allRestaurants.ToDto(custLat, custLng);
+                const double earthRadiusKm = 6371.0;
+                const double degToRad = Math.PI / 180.0;
+                var userLat = custLat!.Value;
+                var userLng = custLng!.Value;
+                var cosUserLat = Math.Cos(userLat * degToRad);
 
-                // Filter by deliverability if requested
+                // Compute Haversine distance in SQL so filtering, sorting, and pagination happen in the database
+                var withDistance = queryable
+                    .Select(r => new
+                    {
+                        Restaurant = r,
+                        A = r.Latitude.HasValue && r.Longitude.HasValue
+                            ? Math.Pow(Math.Sin(((r.Latitude.Value - userLat) * degToRad) / 2.0), 2)
+                              + cosUserLat * Math.Cos(r.Latitude.Value * degToRad)
+                              * Math.Pow(Math.Sin(((r.Longitude.Value - userLng) * degToRad) / 2.0), 2)
+                            : (double?)null
+                    })
+                    .Select(x => new
+                    {
+                        x.Restaurant,
+                        DistanceKm = x.A.HasValue
+                            ? Math.Round(2.0 * earthRadiusKm * Math.Asin(Math.Sqrt(x.A.Value > 1.0 ? 1.0 : x.A.Value)), 2)
+                            : (double?)null
+                    });
+
+                // Filter by deliverability if requested (matches ResturantMapper: restaurants without coordinates default to deliverable)
                 if (query.OnlyDeliverable == true)
                 {
-                    dtos = dtos.Where(d => d.IsDeliverable).ToList();
+                    withDistance = withDistance.Where(x => !x.DistanceKm.HasValue || x.DistanceKm.Value <= x.Restaurant.DeliveryRadiusKm);
                 }
 
-                // Apply sorting: nearest first by default when location is provided
+                totalCount = await withDistance.CountAsync(cancellationToken);
+
                 var sortBy = query.SortBy?.Trim().ToLowerInvariant();
-                dtos = sortBy switch
+                var orderedQuery = sortBy switch
                 {
-                    "rating" => dtos.OrderByDescending(d => d.Rating)
-                                    .ThenBy(d => d.DistanceKm ?? double.MaxValue)
-                                    .ToList(),
-                    "name" => dtos.OrderBy(d => d.Name).ToList(),
-                    _ => dtos.OrderBy(d => d.DistanceKm ?? double.MaxValue)
-                             .ThenByDescending(d => d.Rating)
-                             .ToList()
+                    "rating" => withDistance
+                        .OrderByDescending(x => x.Restaurant.AverageRating)
+                        .ThenBy(x => x.DistanceKm == null ? 1 : 0)
+                        .ThenBy(x => x.DistanceKm)
+                        .ThenBy(x => x.Restaurant.Id),
+                    "name" => withDistance
+                        .OrderBy(x => x.Restaurant.Name)
+                        .ThenBy(x => x.Restaurant.Id),
+                    _ => withDistance
+                        .OrderBy(x => x.DistanceKm == null ? 1 : 0)
+                        .ThenBy(x => x.DistanceKm)
+                        .ThenByDescending(x => x.Restaurant.AverageRating)
+                        .ThenBy(x => x.Restaurant.Id)
                 };
 
-                totalCount = dtos.Count;
-                pagedDtos = dtos
+                pagedRestaurants = await orderedQuery
                     .Skip((pageNumber - 1) * pageSize)
                     .Take(pageSize)
-                    .ToList();
+                    .Select(x => x.Restaurant)
+                    .ToListAsync(cancellationToken);
             }
             else
             {
                 // When no location is provided, order by rating and paginate in DB
                 totalCount = await queryable.CountAsync(cancellationToken);
 
-                var resturants = await queryable
+                pagedRestaurants = await queryable
                     .OrderByDescending(r => r.AverageRating)
+                    .ThenBy(r => r.Id)
                     .Skip((pageNumber - 1) * pageSize)
                     .Take(pageSize)
                     .ToListAsync(cancellationToken);
-
-                pagedDtos = resturants.ToDto(null, null);
             }
 
-            // Populate Stripe enabled status for the paged restaurants
+            var pagedDtos = pagedRestaurants.ToDto(custLat, custLng);
+
+            // Load Dishes and Stripe enabled status ONLY for the restaurants on the current page
+            var pagedRestaurantIds = pagedDtos.Select(r => r.Id).ToList();
+            var dishesByRestaurant = (await _context.Dishes
+                .AsNoTracking()
+                .Where(d => pagedRestaurantIds.Contains(d.ResturantId))
+                .ToListAsync(cancellationToken))
+                .GroupBy(d => d.ResturantId)
+                .ToDictionary(g => g.Key, g => g.ToDto());
+
             var ownerIds = pagedDtos.Select(r => r.OwnerId).Distinct().ToList();
             var enabledOwners = await _context.Merchants
                 .AsNoTracking()
@@ -115,6 +147,7 @@ namespace Multi_Vendor_Marketplace.Application.Features.Resturants.Quries.GetRes
 
             foreach (var dto in pagedDtos)
             {
+                dto.Dishes = dishesByRestaurant.TryGetValue(dto.Id, out var dishes) ? dishes : [];
                 dto.HasStripeEnabled = enabledOwners.Contains(dto.OwnerId);
             }
 

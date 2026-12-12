@@ -19,6 +19,7 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         {
             var resolvedLat = request.UserLat ?? request.Lat;
             var resolvedLng = request.UserLng ?? request.Lng;
+            var resolvedOnlyDeliverable = request.OnlyDeliverable ?? request.DeliverableOnly;
 
             var query = new GlobalSearchQuery(
                 request.Query,
@@ -26,7 +27,7 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
                 request.MinPrice,
                 request.MaxPrice,
                 request.MinRating,
-                request.OnlyDeliverable,
+                resolvedOnlyDeliverable,
                 request.SortBy,
                 request.PageNumber,
                 request.PageSize,

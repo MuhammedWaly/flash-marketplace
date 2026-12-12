@@ -1,7 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using Multi_Vendor_Marketplace.Api.Extensions;
 using Multi_Vendor_Marketplace.Api.Models;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
 using Multi_Vendor_Marketplace.Application.Features.Dishes.Commands.CreateDish;
@@ -9,15 +9,16 @@ using Multi_Vendor_Marketplace.Application.Features.Dishes.Commands.RemoveDish;
 using Multi_Vendor_Marketplace.Application.Features.Dishes.Commands.UpdateDish;
 using Multi_Vendor_Marketplace.Application.Features.Dishes.Quries.GetDishesForResturant;
 using Multi_Vendor_Marketplace.Application.Features.Orders.Commands.UpdateOrderStatus;
+using Multi_Vendor_Marketplace.Application.Features.Orders.Helpers;
+using Multi_Vendor_Marketplace.Application.Features.Vendor.Commands.UpdateVendorMedia;
 using Multi_Vendor_Marketplace.Application.Features.Vendor.Commands.UpdateVendorSettings;
 using Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendorOrders;
+using Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendorRestaurantId;
 using Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendorSettings;
 using Multi_Vendor_Marketplace.Application.Features.Vendor.Queries.GetVendorStats;
 using Multi_Vendor_Marketplace.Contracts.Dishes;
 using Multi_Vendor_Marketplace.Contracts.Orders;
 using Multi_Vendor_Marketplace.Contracts.Vendor;
-using Multi_Vendor_Marketplace.Domain.Common.Result;
-using Multi_Vendor_Marketplace.Domain.Order;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,8 +29,6 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
     [Authorize]
     public class VendorController(
         ISender sender,
-        IAppDbContext context,
-        ICurrentUserService currentUserService,
         IFileStorageService fileStorageService) : ApiController
     {
         [HttpGet("stats")]
@@ -60,23 +59,13 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [HttpPut("orders/{id:guid}/status")]
         public async Task<IActionResult> UpdateOrderStatus(Guid id, [FromBody] UpdateOrderStatusByNameRequest request, CancellationToken cancellationToken)
         {
-            var statusStr = request.Status?.Trim().ToLowerInvariant();
-            OrderStatus? orderStatus = statusStr switch
+            var parsedStatus = OrderStatusParser.Parse(request.Status);
+            if (parsedStatus.IsError)
             {
-                "pending" or "placed" => OrderStatus.Pending,
-                "confirmed" or "processing" or "preparing" => OrderStatus.Processing,
-                "shipped" or "outfordelivery" => OrderStatus.Shipped,
-                "delivered" or "completed" => OrderStatus.Delivered,
-                "cancelled" => OrderStatus.Cancelled,
-                _ => Enum.TryParse<OrderStatus>(request.Status, true, out var parsed) ? parsed : null
-            };
-
-            if (!orderStatus.HasValue)
-            {
-                return Problem([Error.Validation("OrderStatus.Invalid", $"Invalid order status '{request.Status}'. Valid statuses are: Pending, Processing, Shipped, Delivered, Cancelled.")]);
+                return Problem(parsedStatus.Errors);
             }
 
-            var command = new UpdateOrderStatusCommand(id, orderStatus.Value);
+            var command = new UpdateOrderStatusCommand(id, parsedStatus.Value);
             var result = await sender.Send(command, cancellationToken);
 
             return result.Match(
@@ -124,52 +113,27 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> UploadMedia([FromForm] UploadRestaurantMediaFormRequest request, CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
+            var logoUrl = await request.Logo.SaveIfPresentAsync(fileStorageService, "restaurants/logos", null, cancellationToken);
+            var coverUrl = await request.Cover.SaveIfPresentAsync(fileStorageService, "restaurants/covers", null, cancellationToken);
 
-            if (restaurant is null)
-            {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
-            }
+            var result = await sender.Send(new UpdateVendorMediaCommand(logoUrl, coverUrl), cancellationToken);
 
-            if (request.Logo != null && request.Logo.Length > 0)
-            {
-                using var stream = request.Logo.OpenReadStream();
-                var logoUrl = await fileStorageService.SaveImageAsync(stream, request.Logo.FileName, "restaurants/logos", cancellationToken);
-                restaurant.LogoUrl = logoUrl;
-            }
-
-            if (request.Cover != null && request.Cover.Length > 0)
-            {
-                using var stream = request.Cover.OpenReadStream();
-                var coverUrl = await fileStorageService.SaveImageAsync(stream, request.Cover.FileName, "restaurants/covers", cancellationToken);
-                restaurant.CoverImageUrl = coverUrl;
-            }
-
-            await context.SaveChangesAsync(cancellationToken);
-
-            return Ok(new
-            {
-                restaurant.Id,
-                restaurant.Name,
-                LogoUrl = restaurant.LogoUrl,
-                CoverImageUrl = restaurant.CoverImageUrl
-            });
+            return result.Match(
+                media => Ok(media),
+                Problem
+            );
         }
 
         [HttpGet("dishes")]
         public async Task<IActionResult> GetMyDishes(CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
-
-            if (restaurant is null)
+            var restaurantIdResult = await sender.Send(new GetVendorRestaurantIdQuery(), cancellationToken);
+            if (restaurantIdResult.IsError)
             {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
+                return Problem(restaurantIdResult.Errors);
             }
 
-            var query = new GetDishesForResturantQuery(restaurant.Id);
+            var query = new GetDishesForResturantQuery(restaurantIdResult.Value);
             var result = await sender.Send(query, cancellationToken);
 
             return result.Match(
@@ -182,24 +146,16 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> CreateDish([FromForm] CreateDishFormRequest request, CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
-
-            if (restaurant is null)
+            var restaurantIdResult = await sender.Send(new GetVendorRestaurantIdQuery(), cancellationToken);
+            if (restaurantIdResult.IsError)
             {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
+                return Problem(restaurantIdResult.Errors);
             }
 
-            string? imageUrl = request.ImageUrl;
-            var uploadFile = request.GetUploadFile();
-            if (uploadFile != null && uploadFile.Length > 0)
-            {
-                using var stream = uploadFile.OpenReadStream();
-                imageUrl = await fileStorageService.SaveImageAsync(stream, uploadFile.FileName, "dishes", cancellationToken);
-            }
+            var imageUrl = await request.GetUploadFile()
+                .SaveIfPresentAsync(fileStorageService, "dishes", request.ImageUrl, cancellationToken);
 
-            var command = new CreateDishCommand(restaurant.Id, request.Name, request.Description, request.Price, imageUrl);
+            var command = new CreateDishCommand(restaurantIdResult.Value, request.Name, request.Description, request.Price, imageUrl);
             var result = await sender.Send(command, cancellationToken);
 
             return result.Match(
@@ -212,16 +168,13 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("application/json")]
         public async Task<IActionResult> CreateDishJson([FromBody] CreateDishRequest request, CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
-
-            if (restaurant is null)
+            var restaurantIdResult = await sender.Send(new GetVendorRestaurantIdQuery(), cancellationToken);
+            if (restaurantIdResult.IsError)
             {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
+                return Problem(restaurantIdResult.Errors);
             }
 
-            var command = new CreateDishCommand(restaurant.Id, request.Name, request.Description, request.Price, request.ImageUrl);
+            var command = new CreateDishCommand(restaurantIdResult.Value, request.Name, request.Description, request.Price, request.ImageUrl);
             var result = await sender.Send(command, cancellationToken);
 
             return result.Match(
@@ -235,24 +188,16 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> UpdateDish(Guid id, [FromForm] UpdateDishFormRequest request, CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
-
-            if (restaurant is null)
+            var restaurantIdResult = await sender.Send(new GetVendorRestaurantIdQuery(), cancellationToken);
+            if (restaurantIdResult.IsError)
             {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
+                return Problem(restaurantIdResult.Errors);
             }
 
-            string? imageUrl = request.ImageUrl;
-            var uploadFile = request.GetUploadFile();
-            if (uploadFile != null && uploadFile.Length > 0)
-            {
-                using var stream = uploadFile.OpenReadStream();
-                imageUrl = await fileStorageService.SaveImageAsync(stream, uploadFile.FileName, "dishes", cancellationToken);
-            }
+            var imageUrl = await request.GetUploadFile()
+                .SaveIfPresentAsync(fileStorageService, "dishes", request.ImageUrl, cancellationToken);
 
-            var command = new UpdateDishCommand(restaurant.Id, id, request.Name, request.Description, request.Price, imageUrl);
+            var command = new UpdateDishCommand(restaurantIdResult.Value, id, request.Name, request.Description, request.Price, imageUrl);
             var result = await sender.Send(command, cancellationToken);
 
             return result.Match(
@@ -265,16 +210,13 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [Consumes("application/json")]
         public async Task<IActionResult> UpdateDishJson(Guid id, [FromBody] UpdateDishRequest request, CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
-
-            if (restaurant is null)
+            var restaurantIdResult = await sender.Send(new GetVendorRestaurantIdQuery(), cancellationToken);
+            if (restaurantIdResult.IsError)
             {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
+                return Problem(restaurantIdResult.Errors);
             }
 
-            var command = new UpdateDishCommand(restaurant.Id, id, request.Name, request.Description, request.Price, request.ImageUrl);
+            var command = new UpdateDishCommand(restaurantIdResult.Value, id, request.Name, request.Description, request.Price, request.ImageUrl);
             var result = await sender.Send(command, cancellationToken);
 
             return result.Match(
@@ -286,16 +228,13 @@ namespace Multi_Vendor_Marketplace.Api.Controllers
         [HttpDelete("dishes/{id:guid}")]
         public async Task<IActionResult> DeleteDish(Guid id, CancellationToken cancellationToken)
         {
-            var restaurant = await context.Resturants
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r => r.OwnerId == currentUserService.UserId, cancellationToken);
-
-            if (restaurant is null)
+            var restaurantIdResult = await sender.Send(new GetVendorRestaurantIdQuery(), cancellationToken);
+            if (restaurantIdResult.IsError)
             {
-                return Problem([Error.NotFound("Vendor.RestaurantNotFound", "Restaurant profile was not found.")]);
+                return Problem(restaurantIdResult.Errors);
             }
 
-            var command = new RemoveDishCommand(restaurant.Id, id);
+            var command = new RemoveDishCommand(restaurantIdResult.Value, id);
             var result = await sender.Send(command, cancellationToken);
 
             return result.Match(

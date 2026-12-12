@@ -7,6 +7,7 @@ namespace Multi_Vendor_Marketplace.Contracts.Search
         decimal? MaxPrice = null,
         decimal? MinRating = null,
         bool? OnlyDeliverable = null,
+        bool? DeliverableOnly = null,
         string? SortBy = "nearest",
         int PageNumber = 1,
         int PageSize = 10,

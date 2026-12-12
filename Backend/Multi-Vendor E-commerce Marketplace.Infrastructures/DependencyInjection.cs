@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Multi_Vendor_Marketplace.Application.Common.Interfaces;
+using Multi_Vendor_Marketplace.Application.Common.Options;
 using Multi_Vendor_Marketplace.Domain.Users;
 using Multi_Vendor_Marketplace.Infrastructures.Authentication;
 using Multi_Vendor_Marketplace.Infrastructures.Data;
@@ -19,7 +21,7 @@ using System.Threading.Tasks;
 
 namespace Multi_Vendor_Marketplace.Infrastructures
 {
-    public static class DependencyInjection 
+    public static class DependencyInjection
     {
         public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
         {
@@ -61,7 +63,7 @@ namespace Multi_Vendor_Marketplace.Infrastructures
                 }
                 catch
                 {
-                    // Redis server offline at startup; background reconnection occurs if multiplexer is initialized
+                    // Redis server offline at startup; falls back seamlessly to L1 In-Memory
                 }
 
                 var redisOptions = new RedisCacheOptions
@@ -95,9 +97,65 @@ namespace Multi_Vendor_Marketplace.Infrastructures
 
             services.AddScoped<ICartService, HybridCartService>();
 
+            // Platform Business Defaults (Commission, Shipping, Currency)
+            services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.SectionName));
+
             // Stripe Connect & Payment Services
             services.Configure<StripeSettings>(configuration.GetSection(StripeSettings.SectionName));
             services.AddScoped<IStripeConnectService, StripeConnectService>();
+
+            services.AddMassTransit(config =>
+            {
+                // 1. Auto-discover all Consumers in Application assembly
+                config.AddConsumers(typeof(IAppDbContext).Assembly);
+
+                // 2. Enable EF Core Transactional Outbox (atomically persists events with Order transaction in SQL Server)
+                config.AddEntityFrameworkOutbox<AppDbContext>(o =>
+                {
+                    o.UseSqlServer();
+                    o.UseBusOutbox();
+                });
+
+                var rabbitHost = configuration["RabbitMq:Host"]?.Trim();
+                var useRabbitMq = !string.IsNullOrWhiteSpace(rabbitHost)
+                    && !rabbitHost.Equals("InMemory", StringComparison.OrdinalIgnoreCase)
+                    && !rabbitHost.Equals("None", StringComparison.OrdinalIgnoreCase)
+                    && !rabbitHost.Equals("Disabled", StringComparison.OrdinalIgnoreCase);
+
+                if (useRabbitMq)
+                {
+                    // 3a. Connect to RabbitMQ (supports hostname or full amqp/amqps CloudAMQP URI)
+                    config.UsingRabbitMq((context, cfg) =>
+                    {
+                        if (Uri.TryCreate(rabbitHost, UriKind.Absolute, out var rabbitUri)
+                            && (rabbitUri.Scheme.Equals("amqp", StringComparison.OrdinalIgnoreCase)
+                                || rabbitUri.Scheme.Equals("amqps", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            cfg.Host(rabbitUri);
+                        }
+                        else
+                        {
+                            cfg.Host(rabbitHost!, "/", h =>
+                            {
+                                h.Username(configuration["RabbitMq:Username"] ?? "guest");
+                                h.Password(configuration["RabbitMq:Password"] ?? "guest");
+                            });
+                        }
+
+                        cfg.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(2)));
+                        cfg.ConfigureEndpoints(context);
+                    });
+                }
+                else
+                {
+                    // 3b. In-Memory Bus fallback for shared IIS hosting (e.g. MonsterASP.NET) while preserving SQL Outbox delivery
+                    config.UsingInMemory((context, cfg) =>
+                    {
+                        cfg.UseMessageRetry(r => r.Interval(3, TimeSpan.FromSeconds(2)));
+                        cfg.ConfigureEndpoints(context);
+                    });
+                }
+            });
 
             return services;
         }

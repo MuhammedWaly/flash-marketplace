@@ -5,7 +5,9 @@ namespace Multi_Vendor_Marketplace.Contracts.Orders
 {
     public record CheckoutRequest(
         string ShippingAddress,
-        string? PaymentMethod = "CashOnDelivery"
+        string? PaymentMethod = "CashOnDelivery",
+        double? DeliveryLatitude = null,
+        double? DeliveryLongitude = null
     );
 
     public record UpdateOrderStatusRequest(

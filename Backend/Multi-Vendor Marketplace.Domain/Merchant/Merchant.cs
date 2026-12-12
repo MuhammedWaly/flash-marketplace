@@ -26,10 +26,6 @@ namespace Multi_Vendor_Marketplace.Domain.Merchant
 
         public string UserId { get; private set; } = default!;
 
-        public ICollection<Product.Product> Products { get; private set; } = [];
-        public ICollection<MerchantLedgerEntry.MerchantLedgerEntry> LedgerEntries { get; private set; } = [];
-        public ICollection<Payout.Payout> Payouts { get; private set; } = [];
-
         private Merchant()
         {
         }

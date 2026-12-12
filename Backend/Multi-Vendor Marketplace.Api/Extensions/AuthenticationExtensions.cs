@@ -16,6 +16,12 @@ namespace Multi_Vendor_Marketplace.Api.Extensions
             var secretKey = configuration["Jwt:SecretKey"] 
                 ?? throw new InvalidOperationException("JWT SecretKey is not configured.");
 
+            if (secretKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase) || secretKey.Length < 32)
+            {
+                throw new InvalidOperationException(
+                    "JWT SecretKey is a placeholder or too short. Configure a real secret (>= 32 chars) via user-secrets or environment variables.");
+            }
+
             services.AddAuthentication(options =>
             {
                 options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;

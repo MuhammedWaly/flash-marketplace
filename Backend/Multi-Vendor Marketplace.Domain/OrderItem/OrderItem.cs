@@ -10,7 +10,6 @@ namespace Multi_Vendor_Marketplace.Domain.OrderItem
         public Order.Order? Order { get; private set; }
 
         public Guid ProductId { get; private set; }
-        public Product.Product? Product { get; private set; }
 
         public Guid MerchantId { get; private set; }
         public Merchant.Merchant? Merchant { get; private set; }

@@ -20,31 +20,62 @@ namespace Multi_Vendor_Marketplace.Application.Features.Search.Queries.GlobalSea
         public async Task<Result<GlobalSearchResultDto>> Handle(GlobalSearchQuery request, CancellationToken cancellationToken)
         {
             var term = request.Query?.Trim().ToLowerInvariant() ?? string.Empty;
+            var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;
+            var pageSize = request.PageSize > 0 ? request.PageSize : 10;
 
-            // 1. Fetch current customer location from request or authenticated profile
-            var userId = currentUserService.UserId;
-            var customer = !string.IsNullOrWhiteSpace(userId)
-                ? await context.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.UserId == userId, cancellationToken)
-                : null;
+            var (hasLocation, custLat, custLng) = await ResolveCustomerLocationAsync(request, cancellationToken);
 
-            bool hasLocation = false;
-            double custLat = 0;
-            double custLng = 0;
+            var restaurantsPagedResult = await SearchRestaurantsAsync(
+                request, term, hasLocation, custLat, custLng, pageNumber, pageSize, cancellationToken);
 
+            var dishesPagedResult = await SearchDishesAsync(
+                request, term, hasLocation, custLat, custLng, pageNumber, pageSize, cancellationToken);
+
+            return new GlobalSearchResultDto(
+                request.Query,
+                hasLocation,
+                restaurantsPagedResult,
+                dishesPagedResult
+            );
+        }
+
+        private async Task<(bool HasLocation, double Lat, double Lng)> ResolveCustomerLocationAsync(
+            GlobalSearchQuery request,
+            CancellationToken cancellationToken)
+        {
             if (request.UserLat.HasValue && request.UserLng.HasValue)
             {
-                hasLocation = true;
-                custLat = request.UserLat.Value;
-                custLng = request.UserLng.Value;
-            }
-            else if (customer?.HasDeliveryLocation == true)
-            {
-                hasLocation = true;
-                custLat = customer.Latitude!.Value;
-                custLng = customer.Longitude!.Value;
+                return (true, request.UserLat.Value, request.UserLng.Value);
             }
 
-            // 2. Query Restaurants with Filters (only approved merchants)
+            var userId = currentUserService.UserId;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return (false, 0, 0);
+            }
+
+            var customer = await context.Customers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+
+            if (customer?.HasDeliveryLocation == true)
+            {
+                return (true, customer.Latitude!.Value, customer.Longitude!.Value);
+            }
+
+            return (false, 0, 0);
+        }
+
+        private async Task<PagedResult<RestaurantSearchResultDto>> SearchRestaurantsAsync(
+            GlobalSearchQuery request,
+            string term,
+            bool hasLocation,
+            double custLat,
+            double custLng,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken)
+        {
             var activeMerchants = context.Merchants.Where(m => m.IsApproved);
             var restQuery = context.Resturants
                 .AsNoTracking()
@@ -70,10 +101,88 @@ namespace Multi_Vendor_Marketplace.Application.Features.Search.Queries.GlobalSea
                 restQuery = restQuery.Where(r => r.AverageRating >= request.MinRating.Value);
             }
 
-            var restaurants = await restQuery.ToListAsync(cancellationToken);
+            int totalCount;
+            List<Domain.Resturants.Resturant> pagedRestaurants;
+            var sortBy = request.SortBy?.ToLowerInvariant();
 
-            // 3. Compute Distance, Delivery Eligibility, and Messages
-            var restaurantDtos = restaurants.Select(r =>
+            if (hasLocation)
+            {
+                const double earthRadiusKm = 6371.0;
+                const double degToRad = Math.PI / 180.0;
+                var cosCustLat = Math.Cos(custLat * degToRad);
+
+                var withDistance = restQuery
+                    .Select(r => new
+                    {
+                        Restaurant = r,
+                        A = r.Latitude.HasValue && r.Longitude.HasValue
+                            ? Math.Pow(Math.Sin(((r.Latitude.Value - custLat) * degToRad) / 2.0), 2)
+                              + cosCustLat * Math.Cos(r.Latitude.Value * degToRad)
+                              * Math.Pow(Math.Sin(((r.Longitude.Value - custLng) * degToRad) / 2.0), 2)
+                            : (double?)null
+                    })
+                    .Select(x => new
+                    {
+                        x.Restaurant,
+                        DistanceKm = x.A.HasValue
+                            ? Math.Round(2.0 * earthRadiusKm * Math.Asin(Math.Sqrt(x.A.Value > 1.0 ? 1.0 : x.A.Value)), 2)
+                            : (double?)null
+                    });
+
+                if (request.OnlyDeliverable == true)
+                {
+                    withDistance = withDistance.Where(x => x.DistanceKm.HasValue && x.DistanceKm.Value <= x.Restaurant.DeliveryRadiusKm);
+                }
+
+                totalCount = await withDistance.CountAsync(cancellationToken);
+
+                var ordered = sortBy switch
+                {
+                    "rating" => withDistance
+                        .OrderByDescending(x => x.Restaurant.AverageRating)
+                        .ThenBy(x => x.Restaurant.Name)
+                        .ThenBy(x => x.Restaurant.Id),
+                    "name" => withDistance
+                        .OrderBy(x => x.Restaurant.Name)
+                        .ThenBy(x => x.Restaurant.Id),
+                    _ => withDistance
+                        .OrderBy(x => x.DistanceKm == null ? 1 : 0)
+                        .ThenBy(x => x.DistanceKm)
+                        .ThenByDescending(x => x.Restaurant.AverageRating)
+                        .ThenBy(x => x.Restaurant.Id)
+                };
+
+                pagedRestaurants = await ordered
+                    .Skip((pageNumber - 1) * pageSize)
+                    .Take(pageSize)
+                    .Select(x => x.Restaurant)
+                    .ToListAsync(cancellationToken);
+            }
+            else
+            {
+                totalCount = await restQuery.CountAsync(cancellationToken);
+
+                var ordered = sortBy switch
+                {
+                    "rating" => restQuery
+                        .OrderByDescending(r => r.AverageRating)
+                        .ThenBy(r => r.Name)
+                        .ThenBy(r => r.Id),
+                    "name" => restQuery
+                        .OrderBy(r => r.Name)
+                        .ThenBy(r => r.Id),
+                    _ => restQuery
+                        .OrderByDescending(r => r.AverageRating)
+                        .ThenBy(r => r.Id)
+                };
+
+                pagedRestaurants = await ordered
+                    .Skip((pageNumber - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync(cancellationToken);
+            }
+
+            var pagedDtos = pagedRestaurants.Select(r =>
             {
                 double? distance = null;
                 bool canDeliver = false;
@@ -113,32 +222,22 @@ namespace Multi_Vendor_Marketplace.Application.Features.Search.Queries.GlobalSea
                 );
             }).ToList();
 
-            // Filter out non-deliverable if explicitly requested
-            if (request.OnlyDeliverable == true && hasLocation)
-            {
-                restaurantDtos = restaurantDtos.Where(r => r.CanDeliver).ToList();
-            }
+            return new PagedResult<RestaurantSearchResultDto>(pagedDtos, totalCount, pageNumber, pageSize);
+        }
 
-            // 4. Apply Sorting
-            restaurantDtos = (request.SortBy?.ToLowerInvariant()) switch
-            {
-                "rating" => restaurantDtos.OrderByDescending(r => r.AverageRating).ThenBy(r => r.Name).ToList(),
-                "nearest" when hasLocation => restaurantDtos.OrderBy(r => r.DistanceKm ?? double.MaxValue).ThenByDescending(r => r.AverageRating).ToList(),
-                "name" => restaurantDtos.OrderBy(r => r.Name).ToList(),
-                _ => hasLocation
-                    ? restaurantDtos.OrderBy(r => r.DistanceKm ?? double.MaxValue).ThenByDescending(r => r.AverageRating).ToList()
-                    : restaurantDtos.OrderByDescending(r => r.AverageRating).ToList()
-            };
-
-            var totalRestaurantsCount = restaurantDtos.Count;
-            var pageNumber = request.PageNumber > 0 ? request.PageNumber : 1;
-            var pageSize = request.PageSize > 0 ? request.PageSize : 10;
-            var pagedRestaurants = restaurantDtos.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
-
-            // 5. Query Dishes with Filters
+        private async Task<PagedResult<DishSearchResultDto>> SearchDishesAsync(
+            GlobalSearchQuery request,
+            string term,
+            bool hasLocation,
+            double custLat,
+            double custLng,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken)
+        {
+            var activeMerchants = context.Merchants.Where(m => m.IsApproved);
             var dishQuery = context.Dishes
                 .AsNoTracking()
-                .Include(d => d.Resturant)
                 .Where(d => d.Resturant != null && !string.IsNullOrWhiteSpace(d.Resturant.category) && d.Resturant.category.ToLower() != "string" && activeMerchants.Any(m => m.UserId == d.Resturant.OwnerId))
                 .AsQueryable();
 
@@ -165,66 +264,129 @@ namespace Multi_Vendor_Marketplace.Application.Features.Search.Queries.GlobalSea
                 dishQuery = dishQuery.Where(d => d.Price <= request.MaxPrice.Value);
             }
 
-            var dishes = await dishQuery.Take(30).ToListAsync(cancellationToken);
+            var dishSortBy = request.SortBy?.ToLowerInvariant();
+            var sortByDistance = dishSortBy == "nearest" && hasLocation;
 
-            var dishDtos = dishes.Select(d =>
+            var projectedDishes = dishQuery.Select(d => new
             {
-                double? distance = null;
-                bool canDeliver = false;
+                d.Id,
+                d.Name,
+                d.description,
+                d.Price,
+                d.ResturantId,
+                d.ImageUrl,
+                RestaurantName = d.Resturant != null ? d.Resturant.Name : string.Empty,
+                RestaurantAverageRating = d.Resturant != null ? d.Resturant.AverageRating : 0m,
+                RestaurantLat = d.Resturant != null ? d.Resturant.Latitude : null,
+                RestaurantLng = d.Resturant != null ? d.Resturant.Longitude : null,
+                RestaurantRadius = d.Resturant != null ? d.Resturant.DeliveryRadiusKm : 0.0
+            });
 
-                if (hasLocation && d.Resturant?.HasLocation == true)
+            int dishTotalCount;
+            List<DishSearchResultDto> dishDtos;
+            if (hasLocation)
+            {
+                const double earthRadiusKm = 6371.0;
+                const double degToRad = Math.PI / 180.0;
+                var cosCustLat = Math.Cos(custLat * degToRad);
+
+                var dishesWithDistance = projectedDishes
+                    .Select(d => new
+                    {
+                        Item = d,
+                        A = d.RestaurantLat.HasValue && d.RestaurantLng.HasValue
+                            ? Math.Pow(Math.Sin(((d.RestaurantLat.Value - custLat) * degToRad) / 2.0), 2)
+                              + cosCustLat * Math.Cos(d.RestaurantLat.Value * degToRad)
+                              * Math.Pow(Math.Sin(((d.RestaurantLng.Value - custLng) * degToRad) / 2.0), 2)
+                            : (double?)null
+                    })
+                    .Select(x => new
+                    {
+                        x.Item,
+                        DistanceKm = x.A.HasValue
+                            ? Math.Round(2.0 * earthRadiusKm * Math.Asin(Math.Sqrt(x.A.Value > 1.0 ? 1.0 : x.A.Value)), 2)
+                            : (double?)null
+                    });
+
+                if (request.OnlyDeliverable == true)
                 {
-                    distance = GeoDistanceCalculator.CalculateDistanceKm(custLat, custLng, d.Resturant.Latitude!.Value, d.Resturant.Longitude!.Value);
-                    canDeliver = distance <= d.Resturant.DeliveryRadiusKm;
+                    dishesWithDistance = dishesWithDistance.Where(
+                        x => x.DistanceKm.HasValue && x.DistanceKm.Value <= x.Item.RestaurantRadius);
                 }
 
-                return new DishSearchResultDto(
+                dishTotalCount = await dishesWithDistance.CountAsync(cancellationToken);
+
+                var orderedDishes = dishSortBy switch
+                {
+                    "price_asc" => dishesWithDistance.OrderBy(x => x.Item.Price).ThenBy(x => x.Item.Id),
+                    "price_desc" => dishesWithDistance.OrderByDescending(x => x.Item.Price).ThenBy(x => x.Item.Id),
+                    "rating" => dishesWithDistance.OrderByDescending(x => x.Item.RestaurantAverageRating).ThenBy(x => x.Item.Id),
+                    "nearest" => dishesWithDistance.OrderBy(x => x.DistanceKm == null ? 1 : 0).ThenBy(x => x.DistanceKm).ThenBy(x => x.Item.Id),
+                    _ => dishesWithDistance.OrderBy(x => x.Item.Name).ThenBy(x => x.Item.Id)
+                };
+
+                var pagedItems = await orderedDishes
+                    .Skip((pageNumber - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync(cancellationToken);
+
+                dishDtos = pagedItems.Select(x =>
+                {
+                    var d = x.Item;
+                    double? distance = null;
+                    bool canDeliver = false;
+
+                    if (d.RestaurantLat.HasValue && d.RestaurantLng.HasValue)
+                    {
+                        distance = GeoDistanceCalculator.CalculateDistanceKm(custLat, custLng, d.RestaurantLat.Value, d.RestaurantLng.Value);
+                        canDeliver = distance <= d.RestaurantRadius;
+                    }
+
+                    return new DishSearchResultDto(
+                        d.Id,
+                        d.Name,
+                        d.description,
+                        d.Price,
+                        d.ResturantId,
+                        d.RestaurantName,
+                        d.RestaurantAverageRating,
+                        canDeliver,
+                        distance,
+                        d.ImageUrl
+                    );
+                }).ToList();
+            }
+            else
+            {
+                dishTotalCount = await projectedDishes.CountAsync(cancellationToken);
+
+                var pagedItems = await (dishSortBy switch
+                {
+                    "price_asc" => projectedDishes.OrderBy(d => d.Price),
+                    "price_desc" => projectedDishes.OrderByDescending(d => d.Price),
+                    "rating" => projectedDishes.OrderByDescending(d => d.RestaurantAverageRating),
+                    _ => projectedDishes.OrderBy(d => d.Name)
+                })
+                .ThenBy(d => d.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+                dishDtos = pagedItems.Select(d => new DishSearchResultDto(
                     d.Id,
                     d.Name,
                     d.description,
                     d.Price,
                     d.ResturantId,
-                    d.Resturant?.Name ?? string.Empty,
-                    d.Resturant?.AverageRating ?? 0,
-                    canDeliver,
-                    distance,
+                    d.RestaurantName,
+                    d.RestaurantAverageRating,
+                    false,
+                    null,
                     d.ImageUrl
-                );
-            }).ToList();
+                )).ToList();
+            }
 
-            // Apply dish sorting if requested
-            dishDtos = (request.SortBy?.ToLowerInvariant()) switch
-            {
-                "price_asc" => dishDtos.OrderBy(d => d.Price).ToList(),
-                "price_desc" => dishDtos.OrderByDescending(d => d.Price).ToList(),
-                "rating" => dishDtos.OrderByDescending(d => d.RestaurantRating).ToList(),
-                "nearest" when hasLocation => dishDtos.OrderBy(d => d.RestaurantDistanceKm ?? double.MaxValue).ToList(),
-                _ => dishDtos.OrderBy(d => d.Name).ToList()
-            };
-
-            var totalDishesCount = dishDtos.Count;
-            var pagedDishes = dishDtos.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
-
-            var restaurantsPagedResult = new PagedResult<RestaurantSearchResultDto>(
-                pagedRestaurants,
-                totalRestaurantsCount,
-                pageNumber,
-                pageSize
-            );
-
-            var dishesPagedResult = new PagedResult<DishSearchResultDto>(
-                pagedDishes,
-                totalDishesCount,
-                pageNumber,
-                pageSize
-            );
-
-            return new GlobalSearchResultDto(
-                request.Query,
-                hasLocation,
-                restaurantsPagedResult,
-                dishesPagedResult
-            );
+            return new PagedResult<DishSearchResultDto>(dishDtos, dishTotalCount, pageNumber, pageSize);
         }
     }
 }
