@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import L from "leaflet";
 import { vendorService } from "../../../../services/vendorService";
-import { paymentService } from "../../../../services/paymentService";
-import { createRestaurantPinIcon } from "../constants";
+import { useVendorMap } from "./useVendorMap";
+import { useVendorStripe } from "./useVendorStripe";
 
 export function useVendorSettings() {
   const [settings, setSettings] = useState({
@@ -12,7 +11,7 @@ export function useVendorSettings() {
     deliveryRadiusKm: 10.0,
     latitude: 30.0382,
     longitude: 31.2117,
-    addressTitle: "الدقي، شارع التحرير",
+    addressTitle: "",
     logoUrl: "",
     coverImageUrl: "",
   });
@@ -22,23 +21,38 @@ export function useVendorSettings() {
   const [coverFile, setCoverFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState("");
   const [coverPreview, setCoverPreview] = useState("");
-
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [isGeocoding, setIsGeocoding] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const [stripeStatus, setStripeStatus] = useState(null);
-  const [loadingStripe, setLoadingStripe] = useState(false);
-  const [stripeError, setStripeError] = useState("");
+  const logoObjectUrlRef = useRef(null);
+  const coverObjectUrlRef = useRef(null);
 
-  const mapContainerRef = useRef(null);
-  const mapInstanceRef = useRef(null);
-  const markerRef = useRef(null);
-  const circleRef = useRef(null);
+  const {
+    stripeStatus,
+    loadingStripe,
+    stripeError,
+    fetchStripeStatus,
+    handleStripeOnboard,
+  } = useVendorStripe();
 
-  // 1. جلب إعدادات المطعم من السيرفر
+  const { isGeocoding, mapContainerRef, handleUseCurrentLocation } = useVendorMap({
+    loading,
+    settings,
+    setSettings,
+    onError: setErrorMsg,
+  });
+
+  // تنظيف روابط الـ ObjectURL عند مغادرة الصفحة
+  useEffect(() => {
+    return () => {
+      if (logoObjectUrlRef.current) URL.revokeObjectURL(logoObjectUrlRef.current);
+      if (coverObjectUrlRef.current) URL.revokeObjectURL(coverObjectUrlRef.current);
+    };
+  }, []);
+
+  // جلب إعدادات المطعم وحالة Stripe عند الفتح
   useEffect(() => {
     let isMounted = true;
     async function loadSettings() {
@@ -61,9 +75,7 @@ export function useVendorSettings() {
           }
 
           const currentLogo = data.logoUrl || localMedia.logoUrl || "";
-          const currentCover =
-            data.coverImageUrl || localMedia.coverImageUrl || "";
-
+          const currentCover = data.coverImageUrl || localMedia.coverImageUrl || "";
           const storeName =
             data.name ||
             data.storeName ||
@@ -78,21 +90,14 @@ export function useVendorSettings() {
             deliveryRadiusKm: data.deliveryRadiusKm || 10.0,
             latitude: data.latitude || 30.0382,
             longitude: data.longitude || 31.2117,
-            addressTitle: data.addressTitle || "الدقي، شارع التحرير",
+            addressTitle: data.addressTitle || "",
             logoUrl: currentLogo,
             coverImageUrl: currentCover,
           });
 
           setLogoPreview(currentLogo);
           setCoverPreview(currentCover);
-
-          // جلب حالة حساب Stripe Connect
-          try {
-            const stripeData = await paymentService.getSellerStatus();
-            if (isMounted) setStripeStatus(stripeData);
-          } catch (stErr) {
-            console.warn("تنبيه: تعذر جلب حالة Stripe للبائع:", stErr);
-          }
+          await fetchStripeStatus();
         }
       } catch (e) {
         if (isMounted) {
@@ -107,24 +112,26 @@ export function useVendorSettings() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [fetchStripeStatus]);
 
-  // معالجة اختيار ملف اللوجو
   const handleLogoFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (logoObjectUrlRef.current) URL.revokeObjectURL(logoObjectUrlRef.current);
     setLogoFile(file);
     const objectUrl = URL.createObjectURL(file);
+    logoObjectUrlRef.current = objectUrl;
     setLogoPreview(objectUrl);
     setSettings((prev) => ({ ...prev, logoUrl: objectUrl }));
   };
 
-  // معالجة اختيار ملف الغلاف
   const handleCoverFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (coverObjectUrlRef.current) URL.revokeObjectURL(coverObjectUrlRef.current);
     setCoverFile(file);
     const objectUrl = URL.createObjectURL(file);
+    coverObjectUrlRef.current = objectUrl;
     setCoverPreview(objectUrl);
     setSettings((prev) => ({ ...prev, coverImageUrl: objectUrl }));
   };
@@ -135,172 +142,12 @@ export function useVendorSettings() {
     setCoverFile(null);
   };
 
-  // جلب اسم المنطقة تلقائياً عند تحريك الدبوس
-  const reverseGeocode = async (lat, lng) => {
-    setIsGeocoding(true);
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=ar`,
-        { headers: { "Accept-Language": "ar" } },
-      );
-      if (!res.ok) throw new Error("Geocoding service unavailable");
-      const data = await res.json();
-      if (data && data.address) {
-        const addr = data.address;
-        const state = (addr.state || addr.governorate || "")
-          .replace(/^محافظة\s+/, "")
-          .trim();
-        const road =
-          addr.road || addr.street || addr.neighbourhood || addr.suburb || "";
-        const formatted =
-          state && road
-            ? `${state}، ${road}`
-            : data.display_name.split("،").slice(0, 2).join("،");
-        setSettings((prev) => ({ ...prev, addressTitle: formatted }));
-      }
-    } catch {
-      // تجاهل الخطأ والاحتفاظ بالعنوان السابق
-    } finally {
-      setIsGeocoding(false);
-    }
-  };
-
-  // 2. تهيئة وتحديث خريطة Leaflet
-  useEffect(() => {
-    if (loading || !mapContainerRef.current) return;
-
-    const lat = settings.latitude || 30.0382;
-    const lng = settings.longitude || 31.2117;
-    const radiusMeters = (settings.deliveryRadiusKm || 10.0) * 1000;
-
-    if (!mapInstanceRef.current) {
-      const map = L.map(mapContainerRef.current, {
-        center: [lat, lng],
-        zoom: 13,
-        zoomControl: true,
-      });
-
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "© OpenStreetMap contributors",
-      }).addTo(map);
-
-      const marker = L.marker([lat, lng], {
-        icon: createRestaurantPinIcon(),
-        draggable: true,
-      }).addTo(map);
-
-      const circle = L.circle([lat, lng], {
-        radius: radiusMeters,
-        color: "#C44D26",
-        fillColor: "#C44D26",
-        fillOpacity: 0.12,
-        weight: 2,
-        dashArray: "4, 8",
-      }).addTo(map);
-
-      marker.on("dragend", (e) => {
-        const newPos = e.target.getLatLng();
-        const fixedLat = Number(newPos.lat.toFixed(5));
-        const fixedLng = Number(newPos.lng.toFixed(5));
-        setSettings((prev) => ({
-          ...prev,
-          latitude: fixedLat,
-          longitude: fixedLng,
-        }));
-        circle.setLatLng(newPos);
-        reverseGeocode(fixedLat, fixedLng);
-      });
-
-      map.on("click", (e) => {
-        const fixedLat = Number(e.latlng.lat.toFixed(5));
-        const fixedLng = Number(e.latlng.lng.toFixed(5));
-        marker.setLatLng(e.latlng);
-        circle.setLatLng(e.latlng);
-        setSettings((prev) => ({
-          ...prev,
-          latitude: fixedLat,
-          longitude: fixedLng,
-        }));
-        reverseGeocode(fixedLat, fixedLng);
-      });
-
-      mapInstanceRef.current = map;
-      markerRef.current = marker;
-      circleRef.current = circle;
-
-      setTimeout(() => {
-        map.invalidateSize();
-      }, 150);
-    } else {
-      mapInstanceRef.current.setView(
-        [lat, lng],
-        mapInstanceRef.current.getZoom(),
-      );
-      if (markerRef.current) markerRef.current.setLatLng([lat, lng]);
-      if (circleRef.current) {
-        circleRef.current.setLatLng([lat, lng]);
-        circleRef.current.setRadius(radiusMeters);
-      }
-    }
-  }, [loading, settings.deliveryRadiusKm]);
-
-  // استخدام GPS لتحديد موقع الفرع الحالي
-  const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      alert("متصفحك لا يدعم تحديد الموقع المباشر (GPS).");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        const fixedLat = Number(latitude.toFixed(5));
-        const fixedLng = Number(longitude.toFixed(5));
-        setSettings((prev) => ({
-          ...prev,
-          latitude: fixedLat,
-          longitude: fixedLng,
-        }));
-        if (mapInstanceRef.current) {
-          mapInstanceRef.current.flyTo([fixedLat, fixedLng], 15);
-          if (markerRef.current)
-            markerRef.current.setLatLng([fixedLat, fixedLng]);
-          if (circleRef.current)
-            circleRef.current.setLatLng([fixedLat, fixedLng]);
-        }
-        reverseGeocode(fixedLat, fixedLng);
-      },
-      () => {
-        alert(
-          "تعذر الوصول لموقعك الحالي. يرجى تحريك الدبوس يدوياً على الخريطة.",
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
-    );
-  };
-
-  const handleStripeOnboard = async () => {
-    try {
-      setLoadingStripe(true);
-      setStripeError("");
-      const data = await paymentService.startOnboarding();
-      if (data?.onboardingUrl) {
-        window.location.href = data.onboardingUrl;
-      }
-    } catch (err) {
-      setStripeError(err.message || "تعذر بدء الربط مع Stripe");
-    } finally {
-      setLoadingStripe(false);
-    }
-  };
-
   const handleSave = async (e) => {
     e.preventDefault();
     try {
       setSaving(true);
       setErrorMsg("");
 
-      // 1. لو تم اختيار ملفات باينري، نرفعها للميديا أولاً
       let uploadedLogoUrl = settings.logoUrl;
       let uploadedCoverUrl = settings.coverImageUrl;
 
@@ -311,17 +158,12 @@ export function useVendorSettings() {
         try {
           const mediaRes = await vendorService.uploadMedia(formData);
           if (mediaRes?.logoUrl) uploadedLogoUrl = mediaRes.logoUrl;
-          if (mediaRes?.coverImageUrl)
-            uploadedCoverUrl = mediaRes.coverImageUrl;
+          if (mediaRes?.coverImageUrl) uploadedCoverUrl = mediaRes.coverImageUrl;
         } catch (mediaErr) {
-          console.warn(
-            "تنبيه: تعذر رفع الميديا عبر /vendor/media، سيتم استخدام الروابط المباشرة:",
-            mediaErr,
-          );
+          console.warn("تنبيه: تعذر رفع الميديا عبر /vendor/media:", mediaErr);
         }
       }
 
-      // 2. تحديث إعدادات المطعم
       await vendorService.updateSettings({
         name: settings.name?.trim() || undefined,
         isOpen: settings.isOpen,
@@ -334,7 +176,6 @@ export function useVendorSettings() {
         coverImageUrl: uploadedCoverUrl,
       });
 
-      // حفظ نسخة احتياطية فورية في localStorage لسرعة التحديث التلقائي
       if (settings.name?.trim()) {
         localStorage.setItem("vendor_store_name", settings.name.trim());
         if (restaurantId) {
@@ -342,24 +183,13 @@ export function useVendorSettings() {
         }
       }
 
-      if (restaurantId) {
-        localStorage.setItem(
-          `vendor_media_${restaurantId}`,
-          JSON.stringify({
-            logoUrl: uploadedLogoUrl,
-            coverImageUrl: uploadedCoverUrl,
-          }),
-        );
-      }
-      localStorage.setItem(
-        "vendor_media_current",
-        JSON.stringify({
-          logoUrl: uploadedLogoUrl,
-          coverImageUrl: uploadedCoverUrl,
-        }),
-      );
+      const mediaSnapshot = JSON.stringify({
+        logoUrl: uploadedLogoUrl,
+        coverImageUrl: uploadedCoverUrl,
+      });
+      if (restaurantId) localStorage.setItem(`vendor_media_${restaurantId}`, mediaSnapshot);
+      localStorage.setItem("vendor_media_current", mediaSnapshot);
 
-      // إشعار فوري لجميع شاشات التاجر والسايدبار
       window.dispatchEvent(
         new CustomEvent("vendor-settings-updated", {
           detail: {
@@ -368,7 +198,7 @@ export function useVendorSettings() {
             isOpen: settings.isOpen,
             logoUrl: uploadedLogoUrl,
           },
-        }),
+        })
       );
 
       setSuccessMsg(true);

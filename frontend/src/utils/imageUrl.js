@@ -1,10 +1,12 @@
 /**
  * Utility helper to resolve dish and restaurant image URLs.
- * إذا كان مسار imageUrl يبدأ بـ /uploads يدمج قبله رابط السيرفر الأساسي: http://localhost:5107
+ * Prefixes relative `/uploads/...` paths with the Backend host when `VITE_API_URL` is an absolute HTTP(S) URL (e.g. Vercel -> MonsterASP.NET),
+ * or keeps them relative when served through a local Vite proxy / same-origin reverse proxy.
  */
-const BACKEND_HOST = (import.meta.env.VITE_API_URL || 'http://localhost:5107/api')
-  .replace(/\/api\/?$/, '')
-  .trim();
+const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const BACKEND_HOST = /^https?:\/\//i.test(RAW_API_URL)
+  ? RAW_API_URL.replace(/\/api$/i, '')
+  : '';
 
 export function getFullImageUrl(url) {
   if (!url) return '';

@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { AuthSplitBanner } from "../../components/shared/AuthSplitBanner";
+import { BrandLogo } from "../../components/shared/BrandLogo";
 
 export function RegisterCustomerPage() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export function RegisterCustomerPage() {
   });
 
   const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [, setIsSubmitting] = useState(false);
 
   const from = location.state?.from?.pathname || location.state?.from || "/";
 
@@ -53,17 +54,16 @@ export function RegisterCustomerPage() {
       {/* Side 1: Brand intro (Editorial Banner) */}
       <AuthSplitBanner
         title="تجربة طلب واضحة وبسيطة"
-        description="أنشئ حسابك في منصة طلبلي لبدء تصفح أشهى الأطباق من المطاعم القريبة والحصول على أوقات توصيل دقيقة مباشرة عند موقعك."
-        copyright="© 2026 طلبلي. جميع الحقوق محفوظة."
+        description="أنشئ حسابك في منصة Flash لبدء تصفح أشهى الأطباق من المطاعم القريبة والحصول على أوقات توصيل دقيقة مباشرة عند موقعك."
+        copyright="© 2026 Flash. جميع الحقوق محفوظة."
       />
 
       {/* Side 2: Form Container */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-12 overflow-y-auto">
         <div className="w-full max-w-md space-y-6 bg-surface border border-rule rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="md:hidden text-center mb-2">
-            <Link to="/" className="inline-flex items-center gap-2">
-              <span className="text-xl font-bold text-ink">طلبلي</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
+            <Link to="/" className="group inline-flex">
+              <BrandLogo size="md" />
             </Link>
           </div>
 
@@ -178,7 +178,7 @@ export function RegisterCustomerPage() {
                   className="mt-0.5 rounded accent-accent"
                 />
                 <span>
-                  أوافق على شروط الاستخدام وسياسة الخصوصية لمنصة طلبلي.
+                  أوافق على شروط الاستخدام وسياسة الخصوصية لمنصة Flash.
                 </span>
               </label>
             </div>

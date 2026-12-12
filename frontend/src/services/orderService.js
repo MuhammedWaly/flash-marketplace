@@ -10,11 +10,23 @@ export const orderService = {
    * POST /api/orders/checkout
    * payload: { shippingAddress: string, paymentMethod: "CashOnDelivery" }
    */
-  checkout: async ({ shippingAddress = '', paymentMethod = 'CashOnDelivery' } = {}) => {
-    return await api.post('/orders/checkout', {
+  checkout: async ({
+    shippingAddress = '',
+    paymentMethod = 'CashOnDelivery',
+    deliveryLatitude = null,
+    deliveryLongitude = null,
+  } = {}) => {
+    const payload = {
       shippingAddress: shippingAddress?.trim() || 'عنوان التوصيل المحدد بالخريطة',
       paymentMethod,
-    });
+    };
+    if (typeof deliveryLatitude === 'number' && !Number.isNaN(deliveryLatitude)) {
+      payload.deliveryLatitude = deliveryLatitude;
+    }
+    if (typeof deliveryLongitude === 'number' && !Number.isNaN(deliveryLongitude)) {
+      payload.deliveryLongitude = deliveryLongitude;
+    }
+    return await api.post('/orders/checkout', payload);
   },
 
   /**

@@ -39,13 +39,32 @@ export const authService = {
       ownerName: vendorData.ownerName,
       restaurantName: vendorData.storeName || vendorData.restaurantName,
       category: vendorData.cuisine || vendorData.category || 'FastFood',
-      description: vendorData.description || 'مطعم شريك في منصة طلبلي',
+      description: vendorData.description || 'مطعم شريك في منصة Flash',
       email: vendorData.email,
       password: vendorData.password,
       phoneNumber: vendorData.phoneNumber || vendorData.PhoneNumber || vendorData.phone,
       logoUrl: vendorData.logoUrl || null,
       coverImageUrl: vendorData.coverImageUrl || null,
     });
+  },
+
+  /**
+   * تجديد رمز الدخول باستخدام Refresh Token
+   * POST /api/Auth/refresh
+   */
+  refreshToken: async (refreshToken) => {
+    return await api.post('/Auth/refresh', { refreshToken });
+  },
+
+  /**
+   * تسجيل الخروج وإبطال الـ Refresh Token بالسيرفر
+   * POST /api/Auth/logout
+   */
+  logout: async (refreshToken, accessToken = null) => {
+    const config = accessToken
+      ? { headers: { Authorization: `Bearer ${accessToken}` } }
+      : undefined;
+    return await api.post('/Auth/logout', { refreshToken: refreshToken || null }, config);
   },
 
   /**

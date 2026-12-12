@@ -1,4 +1,3 @@
-import React from "react";
 import "leaflet/dist/leaflet.css";
 import { Navigation, Loader2, CheckCircle2, AlertCircle, Store } from "lucide-react";
 import { PageLoader } from "../../../components/ui";

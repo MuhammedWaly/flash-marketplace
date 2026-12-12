@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { adminService } from '../services/adminService';
+import { BrandLogo } from '../components/shared/BrandLogo';
 import {
   LayoutDashboard,
   Store,
@@ -11,18 +12,16 @@ import {
   LogOut,
   Menu,
   X,
-  ShieldCheck,
   Building2,
 } from 'lucide-react';
 
 export function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
-  // جلب عدد المطاعم بانتظار الاعتماد لعرض شارة تنبيهية
+  // جلب عدد المطاعم بانتظار الاعتماد مرة واحدة عند الدخول أو عند تحديث حالة التجار
   useEffect(() => {
     let isMounted = true;
     const fetchPendingCount = async () => {
@@ -35,11 +34,14 @@ export function AdminLayout() {
         console.warn('تعذر قراءة إحصائيات الأدمن في السايدبار:', err);
       }
     };
+
     fetchPendingCount();
+    window.addEventListener('admin-merchants-updated', fetchPendingCount);
     return () => {
       isMounted = false;
+      window.removeEventListener('admin-merchants-updated', fetchPendingCount);
     };
-  }, [location.pathname]);
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -85,16 +87,16 @@ export function AdminLayout() {
           >
             {isMobileNavOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <div className="flex items-center gap-1.5">
-            <span className="font-bold text-sm tracking-tight text-ink">طلبلي</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-accent-light text-accent font-semibold mr-1">
+          <div className="flex items-center gap-2">
+            <BrandLogo size="sm" />
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-accent-light text-accent font-semibold">
               الإدارة
             </span>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={handleLogout}
           className="text-xs text-danger hover:underline font-medium cursor-pointer"
         >
@@ -112,22 +114,23 @@ export function AdminLayout() {
           {/* Brand header */}
           <div className="px-6 py-5 border-b border-rule flex items-center justify-between">
             <Link to="/admin" className="flex items-center gap-2.5 group">
-              <div className="w-9 h-9 rounded-xl bg-accent text-white flex items-center justify-center font-bold text-sm shadow-sm">
-                <ShieldCheck size={20} />
-              </div>
+              <BrandLogo size="md" showWordmark={false} />
               <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-base tracking-tight text-ink group-hover:text-accent transition-colors">
-                    طلبلي
-                  </span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
-                </div>
-                <span className="text-[11px] text-ink-muted block font-medium">لوحة الإدارة المركزية</span>
+                <span
+                  dir="ltr"
+                  className="font-extrabold italic text-base tracking-tight text-ink group-hover:text-accent transition-colors block leading-none"
+                >
+                  Flash
+                </span>
+                <span className="text-[11px] text-ink-muted block font-medium mt-1">
+                  لوحة الإدارة المركزية
+                </span>
               </div>
             </Link>
 
             {isMobileNavOpen && (
               <button
+                type="button"
                 onClick={() => setIsMobileNavOpen(false)}
                 className="md:hidden text-ink-muted hover:text-ink p-1 rounded-lg hover:bg-paper cursor-pointer"
                 aria-label="إغلاق"
@@ -212,12 +215,13 @@ export function AdminLayout() {
                 {user?.name || 'مدير النظام الرئيسي'}
               </p>
               <p className="text-[10px] text-ink-muted truncate font-mono mt-0.5">
-                {user?.email || 'admin@talabli.com'}
+                {user?.email || ''}
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleLogout}
             className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-rule hover:border-danger/30 hover:bg-danger-light text-ink-muted hover:text-danger text-xs font-medium transition-all cursor-pointer"
           >

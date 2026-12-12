@@ -5,7 +5,25 @@ import {
   Store,
   AlertCircle,
 } from "lucide-react";
-import { formatMoney } from "../../../utils/formatters";
+import { splitMoneyParts } from "../../../utils/formatters";
+
+function FinanceMoneyDisplay({
+  amount,
+  integerClass = "text-2xl font-extrabold text-ink",
+  fractionClass = "text-xs font-semibold text-ink-muted",
+  currencyClass = "text-xs text-ink-muted font-semibold",
+}) {
+  const { integer, fraction } = splitMoneyParts(amount);
+  return (
+    <div className="my-3 flex items-baseline gap-1.5">
+      <span dir="ltr" className="inline-flex items-baseline tabular-nums tracking-normal">
+        <span className={integerClass}>{integer}</span>
+        {fraction && <span className={fractionClass}>.{fraction}</span>}
+      </span>
+      <span className={currencyClass}>ج.م</span>
+    </div>
+  );
+}
 
 export function FinanceKpiGrid({ overview }) {
   if (!overview) return null;
@@ -32,12 +50,12 @@ export function FinanceKpiGrid({ overview }) {
           </div>
         </div>
 
-        <div className="my-3 flex items-baseline gap-1.5" dir="rtr">
-          <span className="text-2xl font-bold font-mono tracking-tight text-amber-950">
-            {formatMoney(totalVendorBalances)}
-          </span>
-          <span className="text-xs font-bold text-amber-800">ج.م</span>
-        </div>
+        <FinanceMoneyDisplay
+          amount={totalVendorBalances}
+          integerClass="text-2xl font-extrabold text-amber-950"
+          fractionClass="text-xs font-semibold text-amber-800/80"
+          currencyClass="text-xs font-bold text-amber-800"
+        />
 
         <div className="flex items-center justify-between pt-1 border-t border-amber-200/60">
           <span className="text-[11px] font-medium text-amber-900">
@@ -63,12 +81,7 @@ export function FinanceKpiGrid({ overview }) {
           </div>
         </div>
 
-        <div className="my-3 flex items-baseline gap-1.5" dir="rtr">
-          <span className="text-xl font-bold font-mono tracking-tight text-ink">
-            {formatMoney(totalGmv)}
-          </span>
-          <span className="text-xs text-ink-muted font-medium">ج.م</span>
-        </div>
+        <FinanceMoneyDisplay amount={totalGmv} />
 
         <span className="text-[11px] text-ink-faint block">
           من إجمالي {overview.completedOrdersCount || 0} طلب مكتمل
@@ -86,15 +99,13 @@ export function FinanceKpiGrid({ overview }) {
           </div>
         </div>
 
-        <div className="my-3 flex items-baseline gap-1.5" dir="rtr">
-          <span className="text-xl font-bold font-mono tracking-tight text-ink">
-            {formatMoney(totalCommission)}
-          </span>
-          <span className="text-xs text-ink-muted font-medium">ج.م</span>
-        </div>
+        <FinanceMoneyDisplay
+          amount={totalCommission}
+          integerClass="text-2xl font-extrabold text-emerald-700"
+        />
 
         <span className="text-[11px] text-ink-faint block">
-          صافي إيرادات منصة "طلبلي"
+          صافي إيرادات منصة Flash
         </span>
       </div>
 
@@ -109,8 +120,8 @@ export function FinanceKpiGrid({ overview }) {
           </div>
         </div>
 
-        <div className="my-3 flex items-baseline gap-1.5" dir="rtr">
-          <span className="text-xl font-bold font-mono tracking-tight text-ink">
+        <div className="my-3 flex items-baseline gap-1.5">
+          <span className="text-2xl font-extrabold tabular-nums text-ink">
             {activeMerchants}
           </span>
           <span className="text-xs text-ink-muted font-medium">مطعم</span>

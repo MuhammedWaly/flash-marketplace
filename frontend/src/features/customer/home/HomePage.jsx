@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ChevronLeft } from "lucide-react";
 import { RestaurantCard } from "./RestaurantCard";
 import { Pagination } from "../../../components/ui";
 import { HomeHero } from "./components/HomeHero";
+import { HomeHowItWorks } from "./components/HomeHowItWorks";
 import { HomeCategoryBar } from "./components/HomeCategoryBar";
 import { useHomeRestaurants } from "./hooks/useHomeRestaurants";
 
@@ -37,13 +39,16 @@ export function HomePage() {
 
   return (
     <div className="pb-16 font-readex">
-      {/* ── Hero: Stage (Editorial, Calm, Unified Search) ── */}
+      {/* ── Cinematic Editorial Hero ── */}
       <HomeHero
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSearchSubmit={handleSearchSubmit}
         onKeywordClick={handleKeywordClick}
       />
+
+      {/* ── 3-Step How It Works Brand Banner ── */}
+      <HomeHowItWorks />
 
       {/* ── Category Filter Bar ── */}
       <HomeCategoryBar
@@ -52,15 +57,19 @@ export function HomePage() {
         onCategoryChange={handleCategoryChange}
       />
 
-      {/* ── Nearby Restaurants Grid ── */}
-      <main id="restaurants-grid-section" className="max-w-[1400px] mx-auto px-4 sm:px-6 py-8">
+      {/* ── Nearby Restaurants Grid (Aligned to 1200px) ── */}
+      <section id="restaurants-grid-section" className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8">
         <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
           <div>
             <h2 className="text-lg font-bold text-ink">
-              مطاعم ضمن نطاق التوصيل
+              {!isLoading && restaurants.length > 0 && restaurants.every((r) => r.isDeliverable === false)
+                ? 'مطاعم المنصة (خارج نطاق موقعك الحالي)'
+                : 'مطاعم ضمن نطاق التوصيل'}
             </h2>
             <p className="text-xs text-ink-muted mt-0.5">
-              مرتبة وفق المسافة المباشرة والتقييم الأعلى
+              {!isLoading && restaurants.length > 0 && restaurants.every((r) => r.isDeliverable === false)
+                ? 'لا توجد مطاعم قريبة من هذا الموقع حالياً — يمكنك تغيير الموقع من الأعلى'
+                : 'مرتبة وفق المسافة المباشرة والتقييم الأعلى'}
             </p>
           </div>
           <Link
@@ -69,22 +78,9 @@ export function HomePage() {
           >
             <span>
               تصفح الكل (
-              {pagination.totalCount > 0 ? pagination.totalCount : restaurants.length}{" "}
-              مطعم)
+              {pagination.totalCount > 0 ? pagination.totalCount : restaurants.length} مطعم)
             </span>
-            <svg
-              className="rotate-180"
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="m9 18 6-6-6-6" />
-            </svg>
+            <ChevronLeft size={14} aria-hidden="true" />
           </Link>
         </div>
 
@@ -93,34 +89,34 @@ export function HomePage() {
             {[1, 2, 3, 4, 5, 6].map((n) => (
               <div
                 key={n}
-                className="bg-surface rounded-xl border border-rule p-5 animate-pulse space-y-4"
+                className="bg-surface rounded-2xl border border-rule overflow-hidden animate-pulse"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 bg-paper-subtle rounded-lg" />
-                  <div className="space-y-2 flex-1">
-                    <div className="h-4 bg-paper-subtle rounded w-3/4" />
-                    <div className="h-3 bg-paper-subtle rounded w-1/2" />
+                <div className="h-40 sm:h-44 bg-paper-subtle w-full" />
+                <div className="p-5 space-y-4">
+                  <div className="flex items-center gap-3 -mt-10">
+                    <div className="w-12 h-12 bg-paper-muted rounded-xl border-2 border-surface" />
+                    <div className="h-4 bg-paper-subtle rounded w-1/2 mt-5" />
                   </div>
-                </div>
-                <div className="h-3 bg-paper-subtle rounded w-full" />
-                <div className="pt-3 border-t border-rule/50 flex justify-between">
-                  <div className="h-3 bg-paper-subtle rounded w-1/4" />
-                  <div className="h-3 bg-paper-subtle rounded w-1/4" />
-                  <div className="h-3 bg-paper-subtle rounded w-1/4" />
+                  <div className="flex gap-2">
+                    <div className="h-5 bg-paper-subtle rounded w-16" />
+                    <div className="h-5 bg-paper-subtle rounded w-20" />
+                  </div>
+                  <div className="pt-3 border-t border-rule/50 flex justify-between">
+                    <div className="h-3 bg-paper-subtle rounded w-1/4" />
+                    <div className="h-3 bg-paper-subtle rounded w-1/4" />
+                    <div className="h-3 bg-paper-subtle rounded w-1/4" />
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         ) : error ? (
-          <div className="text-center py-12 bg-surface rounded-xl border border-rule p-6">
-            <p className="text-sm text-ink-muted mb-3">{error}</p>
-            <p className="text-xs text-ink-faint mb-4">
-              تأكد من تشغيل خادم الـ API عبر http://localhost:5107
-            </p>
+          <div className="text-center py-12 bg-surface rounded-2xl border border-rule p-6">
+            <p className="text-sm text-ink-muted mb-4">{error}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="btn btn-outline text-xs px-4 py-2"
+              className="btn btn-outline text-xs px-4 py-2 cursor-pointer"
             >
               إعادة المحاولة
             </button>
@@ -133,7 +129,6 @@ export function HomePage() {
               ))}
             </div>
 
-            {/* ── Generic Backend Pagination Component ── */}
             <Pagination
               pageNumber={pagination.pageNumber || pageNumber}
               pageSize={pagination.pageSize || pageSize}
@@ -148,7 +143,7 @@ export function HomePage() {
             />
           </div>
         ) : (
-          <div className="text-center py-12 bg-surface rounded-xl border border-rule">
+          <div className="text-center py-12 bg-surface rounded-2xl border border-rule">
             <p className="text-sm text-ink-muted mb-2">
               لا توجد مطاعم مسجلة في هذا النطاق حالياً.
             </p>
@@ -163,7 +158,7 @@ export function HomePage() {
             )}
           </div>
         )}
-      </main>
+      </section>
     </div>
   );
 }

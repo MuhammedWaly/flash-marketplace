@@ -1,4 +1,3 @@
-import React from "react";
 import { OrderStatusBadge } from "../../../../components/ui";
 import { formatCurrency, formatDate } from "../../../../utils/formatters";
 import { OrderProgressTracker } from "./OrderProgressTracker";

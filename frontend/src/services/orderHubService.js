@@ -15,11 +15,11 @@ class OrderHubService {
   }
 
   getHubUrl() {
-    const envApi = import.meta.env.VITE_API_URL;
-    if (envApi && envApi.startsWith('http')) {
-      return envApi.replace(/\/api\/?$/, '') + '/hubs/orders';
+    const envApi = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\//i.test(envApi)) {
+      return envApi.replace(/\/api$/i, '') + '/hubs/orders';
     }
-    // In dev / Vite proxy, use relative path which is proxied with WebSocket support
+    // In dev / reverse proxy, use relative path which is proxied with WebSocket support
     return '/hubs/orders';
   }
 
@@ -48,7 +48,7 @@ class OrderHubService {
           transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
         })
         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-        .configureLogging(signalR.LogLevel.Warning)
+        .configureLogging(signalR.LogLevel.None)
         .build();
 
       // Setup inbound event handlers
@@ -99,8 +99,14 @@ class OrderHubService {
 
       return this.connection;
     } catch (err) {
-      console.warn('SignalR connection failed:', err?.message || err);
+      const errMsg = String(err?.message || err || '');
+      this.connection = null;
       this.notifyStatus('disconnected');
+      if (errMsg.includes('401') || errMsg.toLowerCase().includes('unauthorized')) {
+        window.dispatchEvent(new CustomEvent('auth-session-expired'));
+      } else {
+        console.warn('SignalR connection failed:', errMsg);
+      }
       return null;
     } finally {
       this.isConnecting = false;

@@ -3,17 +3,38 @@
  */
 
 /**
- * Formats monetary amounts with standard financial digits (en-US format: 3,434.32)
- * using comma for thousands and dot for piasters, preventing any confusion in currency reading.
+ * Formats monetary amounts cleanly:
+ * - Drops noisy ".00" for whole numbers (e.g. 34011 -> "34,011")
+ * - Always pads fractional piasters to 2 digits (e.g. 3565.2 -> "3,565.20")
  * @param {number|string} amount
- * @returns {string} e.g. "3,434.32"
+ * @returns {string}
  */
 export function formatMoney(amount) {
   const num = Number(amount) || 0;
-  return num.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const rounded = Math.round(num * 100) / 100;
+  const digits = Number.isInteger(rounded) ? 0 : 2;
+  return rounded.toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   });
+}
+
+/**
+ * Splits a monetary amount into integer pounds and optional 2-digit piasters
+ * so KPI cards can render pounds prominently and piasters subtly (e.g. 3,565 + .20).
+ * @param {number|string} amount
+ * @returns {{ integer: string, fraction: string | null }}
+ */
+export function splitMoneyParts(amount) {
+  const num = Number(amount) || 0;
+  const rounded = Math.round(num * 100) / 100;
+  const intPart = Math.trunc(rounded);
+  const cents = Math.round(Math.abs(rounded - intPart) * 100);
+
+  return {
+    integer: intPart.toLocaleString('en-US'),
+    fraction: cents > 0 ? String(cents).padStart(2, '0') : null,
+  };
 }
 
 /**

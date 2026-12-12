@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useLocationState } from '../../../context/LocationContext';
 import { useCart } from '../../../context/CartContext';
 import { orderService } from '../../../services/orderService';
 import { paymentService } from '../../../services/paymentService';
-import { restaurantService } from '../../../services/restaurantService';
 import { CheckoutAddressSection } from './components/CheckoutAddressSection';
 import { CheckoutPaymentSection } from './components/CheckoutPaymentSection';
 import { formatCurrency } from '../../../utils/formatters';
@@ -18,20 +17,6 @@ export function CheckoutPage() {
   const [addressDetails, setAddressDetails] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-
-  // فحص ما إذا كان المطعم يدعم الدفع بـ Stripe أو وضع الـ Test مفعل بالسيرفر
-  useEffect(() => {
-    if (!restaurant?.id) return;
-    restaurantService
-      .getRestaurantById(restaurant.id)
-      .then(() => {
-        // بما أن وضع الـ Test مفعل بالسيرفر (Direct Checkout)، الدفع بالبطاقة متاح دائماً
-        setHasStripeSupport(true);
-      })
-      .catch((err) => {
-        console.warn('Could not fetch restaurant details:', err);
-      });
-  }, [restaurant?.id]);
 
   // إذا كانت السلة فارغة تماماً
   if (!items || items.length === 0) {
@@ -76,22 +61,29 @@ export function CheckoutPage() {
       const order = await orderService.checkout({
         shippingAddress: resolvedAddress,
         paymentMethod: paymentMethod === 'cash' ? 'CashOnDelivery' : 'CreditCard',
+        deliveryLatitude: selectedLocation?.isConfigured ? Number(selectedLocation.lat) : null,
+        deliveryLongitude: selectedLocation?.isConfigured ? Number(selectedLocation.lng) : null,
       });
-      clearCart();
 
-      // إذا اختار الدفع بالبطاقة، يتم التحويل المباشر لصفحة Stripe
+      // إذا اختار الدفع بالبطاقة، نجهز جلسة Stripe أولاً قبل تفريغ السلة
       if (paymentMethod === 'card') {
         const orderId = order?.id || order?.orderId;
-        if (orderId) {
-          localStorage.setItem('last_stripe_order_id', orderId);
-          const session = await paymentService.createCheckoutSession(orderId);
-          if (session?.checkoutUrl) {
-            window.location.href = session.checkoutUrl;
-            return;
-          }
+        if (!orderId) {
+          throw new Error('لم يتم استلام رقم الطلب من السيرفر لتجهيز بوابة الدفع.');
         }
+
+        const session = await paymentService.createCheckoutSession(orderId);
+        if (!session?.checkoutUrl) {
+          throw new Error('تعذر إنشاء رابط الدفع عبر Stripe، يرجى المحاولة مرة أخرى.');
+        }
+
+        localStorage.setItem('last_stripe_order_id', orderId);
+        await clearCart();
+        window.location.href = session.checkoutUrl;
+        return;
       }
 
+      await clearCart();
       navigate('/my-orders', { state: { newOrderPlaced: true } });
     } catch (err) {
       console.error('Checkout error:', err);

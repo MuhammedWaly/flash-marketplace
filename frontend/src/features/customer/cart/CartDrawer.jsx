@@ -1,4 +1,3 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, ShoppingBag, Plus, Minus, Trash2, ArrowLeft } from 'lucide-react';
 import { useCart } from '../../../context/CartContext';
@@ -22,7 +21,6 @@ export function CartDrawer() {
     closeDrawer,
     increaseQty,
     decreaseQty,
-    removeItem,
   } = useCart();
 
   const handleCheckout = () => {

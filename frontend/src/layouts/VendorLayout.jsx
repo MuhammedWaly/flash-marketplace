@@ -3,8 +3,11 @@ import { Outlet, NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { vendorService } from '../services/vendorService';
 import { useOrderHub } from '../hooks/useOrderHub';
-import { playNewOrderSound, unlockAudio } from '../utils/soundEffects';
+import { playNewOrderSound } from '../utils/soundEffects';
+import { useAudioUnlock } from '../hooks/useAudioUnlock';
+import { getFullImageUrl } from '../utils/imageUrl';
 import { RealtimeToast } from '../components/ui';
+import { BrandLogo } from '../components/shared/BrandLogo';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -26,22 +29,7 @@ export function VendorLayout() {
   const [newOrderAlert, setNewOrderAlert] = useState(null);
 
   // تفعيل الصوت عند أول تفاعل
-  useEffect(() => {
-    const handleInteraction = () => {
-      unlockAudio();
-      window.removeEventListener('click', handleInteraction);
-      window.removeEventListener('keydown', handleInteraction);
-      window.removeEventListener('touchstart', handleInteraction);
-    };
-    window.addEventListener('click', handleInteraction);
-    window.addEventListener('keydown', handleInteraction);
-    window.addEventListener('touchstart', handleInteraction);
-    return () => {
-      window.removeEventListener('click', handleInteraction);
-      window.removeEventListener('keydown', handleInteraction);
-      window.removeEventListener('touchstart', handleInteraction);
-    };
-  }, []);
+  useAudioUnlock();
 
   useEffect(() => {
     let isMounted = true;
@@ -174,12 +162,8 @@ export function VendorLayout() {
       <aside className={`vendor-sidebar ${isMobileNavOpen ? 'is-open' : ''}`}>
         {/* Brand */}
         <div className="p-4 border-b border-rule flex items-center justify-between gap-2">
-          <Link
-            to="/vendor"
-            className="text-sm font-bold text-ink hover:text-accent transition-colors flex items-center gap-1.5 group"
-          >
-            <span>طلبلي للشركاء</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block group-hover:scale-125 transition-transform" />
+          <Link to="/vendor" className="group">
+            <BrandLogo size="sm" subtitle="للشركاء" />
           </Link>
 
           <span
@@ -194,7 +178,7 @@ export function VendorLayout() {
             <div className="w-9 h-9 rounded-lg bg-surface border border-rule overflow-hidden flex items-center justify-center shrink-0">
               {vendorSettings?.logoUrl ? (
                 <img
-                  src={vendorSettings.logoUrl}
+                  src={getFullImageUrl(vendorSettings.logoUrl)}
                   alt={storeName}
                   className="w-full h-full object-cover"
                   onError={(e) => {
@@ -295,7 +279,7 @@ export function VendorLayout() {
       )}
 
       {/* ── Main Workspace ── */}
-      <main className="vendor-main flex-1 flex flex-col min-h-screen">
+      <main className="vendor-main flex-1 min-w-0 flex flex-col min-h-screen overflow-x-hidden">
         <Outlet />
       </main>
 

@@ -1,4 +1,3 @@
-import React from "react";
 import { UtensilsCrossed } from "lucide-react";
 import { DishCard } from "../../search/DishCard";
 

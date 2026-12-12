@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Bell, X, ArrowLeft, Bike, CheckCircle2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { Bell, X, ArrowLeft } from 'lucide-react';
 
 /**
  * RealtimeToast

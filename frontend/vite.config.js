@@ -22,6 +22,11 @@ export default defineConfig({
         ws: true,
         secure: false,
       },
+      '/uploads': {
+        target: 'http://localhost:5107',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
 })

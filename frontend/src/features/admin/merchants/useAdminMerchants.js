@@ -58,11 +58,27 @@ export function useAdminMerchants() {
   }, []);
 
   useEffect(() => {
-    loadMerchants();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        loadMerchants();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadMerchants]);
 
   useEffect(() => {
-    loadStats();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        loadStats();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadStats]);
 
   const approveMerchant = async (id) => {

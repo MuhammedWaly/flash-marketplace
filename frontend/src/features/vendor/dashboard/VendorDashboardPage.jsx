@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { vendorService } from '../../../services/vendorService';
+import { formatMoney } from '../../../utils/formatters';
+import { OrderStatusBadge } from '../../../components/ui';
 
 export function VendorDashboardPage() {
   const [stats, setStats] = useState({
@@ -13,8 +15,9 @@ export function VendorDashboardPage() {
   });
 
   const [orders, setOrders] = useState([]);
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [, setError] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -36,6 +39,7 @@ export function VendorDashboardPage() {
               ? ordersData.value
               : ordersData.value?.items || [];
             setOrders(list);
+            setTotalOrdersCount(ordersData.value?.totalCount ?? list.length);
           }
         }
       } catch (err) {
@@ -54,21 +58,7 @@ export function VendorDashboardPage() {
     };
   }, []);
 
-  const getStatusBadge = (status) => {
-    switch (status?.toLowerCase()) {
-      case 'confirmed':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-blue-700">تم التأكيد</span>;
-      case 'preparing':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800">جاري التحضير</span>;
-      case 'shipped':
-      case 'outfordelivery':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-purple-50 text-purple-700">في الطريق</span>;
-      case 'delivered':
-        return <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-800">تم التسليم</span>;
-      default:
-        return <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-paper text-ink-muted">{status || 'جديد'}</span>;
-    }
-  };
+  const displayTotalOrders = stats.totalOrdersCount ?? totalOrdersCount ?? orders.length;
 
   return (
     <div className="flex-1 flex flex-col font-readex">
@@ -84,18 +74,18 @@ export function VendorDashboardPage() {
           <p className="text-xs text-ink-muted mt-0.5">ملخص حركة المبيعات وأداء اليوم لحظة بلحظة</p>
         </div>
         <Link to="/vendor/orders" className="btn btn-primary text-xs py-1.5 px-3">
-          الطلبات الواردة ({orders.length})
+          الطلبات الواردة ({displayTotalOrders})
         </Link>
       </header>
 
       {/* Main Stats and Table */}
-      <main className="p-6 space-y-6 flex-1">
+      <div className="p-6 space-y-6 flex-1">
         {/* Stats Grid */}
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-surface border border-rule rounded-xl p-4 space-y-1 shadow-2xs">
             <span className="text-xs text-ink-muted block">إجمالي أرباح المحفظة</span>
-            <span className="text-xl font-bold text-ink block tabular-nums text-emerald-700">
-              {Number(stats.totalRevenue || 0).toLocaleString()} ج.م
+            <span className="text-xl font-extrabold block tabular-nums text-emerald-700">
+              <span dir="ltr">{formatMoney(stats.totalRevenue || 0)}</span> ج.م
             </span>
             <span className="text-[11px] text-emerald-700">تزداد فورياً مع كل تسليم ناجح</span>
           </div>
@@ -145,7 +135,7 @@ export function VendorDashboardPage() {
           <div className="flex items-center justify-between pb-3 border-b border-rule">
             <h2 className="text-xs font-bold text-ink">أحدث الطلبات الواردة</h2>
             <Link to="/vendor/orders" className="text-xs text-accent hover:underline">
-              عرض جميع الطلبات ({orders.length})
+              عرض جميع الطلبات ({displayTotalOrders})
             </Link>
           </div>
 
@@ -180,10 +170,10 @@ export function VendorDashboardPage() {
                           : ord.items || '—'}
                       </td>
                       <td className="py-3 font-bold text-ink whitespace-nowrap tabular-nums">
-                        {Number(ord.totalAmount || ord.total || 0).toFixed(2)} ج.م
+                        <span dir="ltr">{formatMoney(ord.totalAmount || ord.total || 0)}</span> ج.م
                       </td>
                       <td className="py-3">
-                        {getStatusBadge(ord.status)}
+                        <OrderStatusBadge status={ord.status} />
                       </td>
                       <td className="py-3">
                         <Link
@@ -204,7 +194,7 @@ export function VendorDashboardPage() {
             </div>
           )}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

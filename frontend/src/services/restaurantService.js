@@ -31,12 +31,22 @@ export const restaurantService = {
    * جلب تفاصيل مطعم محدد وقائمته (المنيو)
    * GET /api/restaurants/:id
    */
-  getRestaurantById: async (id) => {
-    return await api.get(`/restaurants/${id}`);
+  getRestaurantById: async (id, { userLat = null, userLng = null } = {}) => {
+    return await api.get(`/restaurants/${id}`, {
+      params: {
+        userLat: userLat || undefined,
+        userLng: userLng || undefined,
+      },
+    });
   },
 
-  getById: async (id) => {
-    return await api.get(`/restaurants/${id}`);
+  getById: async (id, { userLat = null, userLng = null } = {}) => {
+    return await api.get(`/restaurants/${id}`, {
+      params: {
+        userLat: userLat || undefined,
+        userLng: userLng || undefined,
+      },
+    });
   },
 
   /**

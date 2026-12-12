@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import { Upload, X, AlertCircle } from 'lucide-react';
 import { Button, Modal, Input } from '../../../../components/ui';
 

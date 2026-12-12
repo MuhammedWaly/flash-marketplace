@@ -13,6 +13,14 @@ export function useHomeRestaurants(pageSize = 6) {
   const [activeCategory, setActiveCategory] = useState('all');
   const [restaurants, setRestaurants] = useState([]);
   const [pageNumber, setPageNumber] = useState(1);
+
+  // إعادة الترقيم للصفحة الأولى فوراً عند تغيير موقع التوصيل لمنع بقاء الصفحة الحالية عالقة
+  const locKey = `${selectedLocation?.isConfigured}:${selectedLocation?.lat}:${selectedLocation?.lng}`;
+  const [prevLocKey, setPrevLocKey] = useState(locKey);
+  if (locKey !== prevLocKey) {
+    setPrevLocKey(locKey);
+    setPageNumber(1);
+  }
   const [pagination, setPagination] = useState({
     pageNumber: 1,
     pageSize,

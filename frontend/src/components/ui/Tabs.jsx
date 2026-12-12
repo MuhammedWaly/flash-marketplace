@@ -18,7 +18,7 @@ export function Tabs({
 
   if (variant === 'pills') {
     return (
-      <div className={`flex items-center gap-1.5 p-1 bg-paper-2 rounded-xl border border-rule/60 overflow-x-auto ${className}`.trim()}>
+      <div className={`flex flex-wrap items-center gap-1.5 p-1 bg-paper-2 rounded-xl border border-rule/60 ${className}`.trim()}>
         {tabs.map((tab) => {
           const isActive = tab.id === activeTab;
           return (

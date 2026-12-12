@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChevronRight, ChevronLeft, Loader2 } from 'lucide-react';
 
 /**

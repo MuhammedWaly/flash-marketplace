@@ -1,5 +1,7 @@
-import React from 'react';
+import { useState } from 'react';
+import { UtensilsCrossed } from 'lucide-react';
 import { getFullImageUrl } from '../../../utils/imageUrl';
+import { formatMoney } from '../../../utils/formatters';
 
 /**
  * Editorial Dish Card
@@ -7,10 +9,11 @@ import { getFullImageUrl } from '../../../utils/imageUrl';
  * Clean typography, dish photo preview, clear pricing in tabular numerals, and accessible add-to-cart action.
  */
 export function DishCard({ dish, onAddToCart }) {
+  const [failedUrl, setFailedUrl] = useState(null);
+
   if (!dish) return null;
 
   const {
-    id,
     name,
     description,
     price = 0,
@@ -21,6 +24,7 @@ export function DishCard({ dish, onAddToCart }) {
   } = dish;
 
   const resolvedImage = getFullImageUrl(imageUrl || image);
+  const showImage = Boolean(resolvedImage) && failedUrl !== resolvedImage;
 
   return (
     <article className="group bg-surface rounded-xl border border-rule p-4 transition-[border-color,box-shadow] duration-150 hover:border-rule-strong hover:shadow-xs flex flex-col justify-between">
@@ -50,23 +54,25 @@ export function DishCard({ dish, onAddToCart }) {
           )}
         </div>
 
-        {resolvedImage && (
-          <div className="w-16 h-16 rounded-lg overflow-hidden border border-rule/80 flex-shrink-0 bg-paper">
+        <div className="w-16 h-16 rounded-lg overflow-hidden border border-rule/80 flex-shrink-0 bg-paper flex items-center justify-center text-ink-faint">
+          {showImage ? (
             <img
               src={resolvedImage}
               alt={name}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-              onError={(e) => {
-                e.target.style.display = 'none';
-              }}
+              onError={() => setFailedUrl(resolvedImage)}
             />
-          </div>
-        )}
+          ) : (
+            <UtensilsCrossed size={20} aria-hidden="true" />
+          )}
+        </div>
       </div>
 
       <div className="pt-3 border-t border-rule/60 flex items-center justify-between gap-3 mt-auto">
         <div className="text-sm font-bold text-ink tabular-nums">
-          {Number(price).toFixed(2)}{' '}
+          <span dir="ltr">{formatMoney(price)}</span>{' '}
           <span className="text-xs font-normal text-ink-faint">ج.م</span>
         </div>
 

@@ -1,18 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal, Button } from '../../../components/ui';
-import { Percent, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
 export function CommissionEditModal({ isOpen, onClose, merchant, onSave }) {
-  const [rate, setRate] = useState(15);
+  const [prevMerchantId, setPrevMerchantId] = useState(merchant?.id ?? null);
+  const [rate, setRate] = useState(merchant?.commissionRate || 15);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (merchant) {
-      setRate(merchant.commissionRate || 15);
-      setError(null);
-    }
-  }, [merchant]);
+  if (merchant && merchant.id !== prevMerchantId) {
+    setPrevMerchantId(merchant.id);
+    setRate(merchant.commissionRate || 15);
+    setError(null);
+  }
 
   if (!isOpen || !merchant) return null;
 
@@ -122,7 +122,7 @@ export function CommissionEditModal({ isOpen, onClose, merchant, onSave }) {
             <span className="font-bold text-emerald-700 font-mono">{vendorCut} ج.م</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <span className="text-ink-secondary">عمولة "طلبلي" المركزية:</span>
+            <span className="text-ink-secondary">عمولة Flash المركزية:</span>
             <span className="font-bold text-accent font-mono">{platformCut} ج.م</span>
           </div>
         </div>

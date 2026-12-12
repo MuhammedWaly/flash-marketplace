@@ -1,5 +1,5 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
+import { BrandLogo } from './BrandLogo';
 
 /**
  * AuthSplitBanner Component
@@ -8,16 +8,13 @@ import { Link } from 'react-router-dom';
 export function AuthSplitBanner({
   title,
   description,
-  copyright = '© 2026 طلبلي. جميع الحقوق محفوظة.',
+  copyright = '© 2026 Flash. جميع الحقوق محفوظة.',
 }) {
   return (
-    <div className="hidden md:flex md:w-5/12 bg-paper-subtle p-8 lg:p-12 flex-col justify-between border-l border-rule flex-shrink-0">
+    <div className="hidden md:flex md:w-5/12 bg-paper-subtle p-8 lg:p-12 flex-col justify-between border-l border-rule shrink-0">
       <div>
-        <Link to="/" className="flex items-center gap-2 group">
-          <span className="text-2xl font-bold tracking-tight text-ink group-hover:text-accent transition-colors">
-            طلبلي
-          </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
+        <Link to="/" className="group inline-flex">
+          <BrandLogo size="lg" />
         </Link>
       </div>
 

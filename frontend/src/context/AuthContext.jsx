@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { authService } from '../services/authService';
 
 const TOKEN_KEY = 'foodmarketplace_auth_token';
@@ -26,6 +26,13 @@ function parseJwt(token) {
   }
 }
 
+function isTokenExpired(token) {
+  const payload = parseJwt(token);
+  if (!payload?.exp) return false;
+  // نعتبر التوكن منتهياً قبل موعده بـ 10 ثوانٍ كهامش أمان
+  return Date.now() >= payload.exp * 1000 - 10000;
+}
+
 /**
  * AuthProvider
  * يدير حالة تسجيل الدخول، توكن الجلسة (JWT)، وبيانات المستخدم الحقيقية من السيرفر
@@ -33,7 +40,19 @@ function parseJwt(token) {
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => {
     try {
-      return localStorage.getItem(TOKEN_KEY) || null;
+      const savedToken = localStorage.getItem(TOKEN_KEY);
+      if (!savedToken) return null;
+
+      // إذا كان الـ Access Token منتهياً ولا يوجد Refresh Token ننظف الجلسة فوراً
+      const savedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY);
+      if (isTokenExpired(savedToken) && !savedRefresh) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        localStorage.removeItem('vendor_store_name');
+        return null;
+      }
+
+      return savedToken;
     } catch {
       return null;
     }
@@ -41,6 +60,8 @@ export function AuthProvider({ children }) {
 
   const [user, setUser] = useState(() => {
     try {
+      const savedToken = localStorage.getItem(TOKEN_KEY);
+      if (!savedToken) return null;
       const saved = localStorage.getItem(USER_KEY);
       return saved ? JSON.parse(saved) : null;
     } catch {
@@ -49,11 +70,32 @@ export function AuthProvider({ children }) {
   });
 
   const [loading, setLoading] = useState(false);
+  const [sessionReady, setSessionReady] = useState(() => {
+    try {
+      return !localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return true;
+    }
+  });
+
+  const clearLocalSession = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      localStorage.removeItem('vendor_store_name');
+    } catch (e) {
+      console.error('فشل إزالة الجلسة:', e);
+    }
+  }, []);
 
   // حفظ التوكن وبيانات المستخدم في localStorage
-  const saveSession = (authToken, refreshToken, userData) => {
+  const saveSession = useCallback((authToken, refreshToken, userData) => {
     setToken(authToken);
     setUser(userData);
+    setSessionReady(true);
     try {
       localStorage.setItem(TOKEN_KEY, authToken);
       if (refreshToken) {
@@ -63,20 +105,108 @@ export function AuthProvider({ children }) {
     } catch (e) {
       console.error('فشل حفظ الجلسة:', e);
     }
-  };
+  }, []);
+
+  // التحقق من صلاحية الجلسة المحفوظة عند بدء تشغيل التطبيق قبل فتح اتصالات SignalR
+  useEffect(() => {
+    let cancelled = false;
+
+    const verifyStoredSession = async () => {
+      let storedToken;
+      let storedRefresh;
+
+      try {
+        storedToken = localStorage.getItem(TOKEN_KEY);
+        storedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY);
+      } catch {
+        if (!cancelled) setSessionReady(true);
+        return;
+      }
+
+      if (!storedToken) {
+        if (!cancelled) setSessionReady(true);
+        return;
+      }
+
+      try {
+        // 1. إذا كان الـ Access Token منتهي الصلاحية محلياً ولدينا Refresh Token نجدده أولاً بدون طلب فاشل
+        if (isTokenExpired(storedToken)) {
+          if (!storedRefresh) {
+            if (!cancelled) clearLocalSession();
+            return;
+          }
+
+          const refreshRes = await authService.refreshToken(storedRefresh);
+          const newAccessToken = refreshRes?.accessToken || refreshRes?.token;
+          const newRefreshToken = refreshRes?.refreshToken || storedRefresh;
+
+          if (!newAccessToken) {
+            if (!cancelled) clearLocalSession();
+            return;
+          }
+
+          localStorage.setItem(TOKEN_KEY, newAccessToken);
+          if (newRefreshToken) {
+            localStorage.setItem(REFRESH_TOKEN_KEY, newRefreshToken);
+          }
+          if (!cancelled) {
+            setToken(newAccessToken);
+          }
+        }
+
+        // 2. التحقق الفعلي من التوقيع ووجود المستخدم على السيرفر الحالي (GET /api/Auth/me)
+        await authService.getCurrentUser();
+      } catch (err) {
+        const status = err?.status;
+        if (status === 401 || status === 403 || status === 404 || !localStorage.getItem(TOKEN_KEY)) {
+          if (!cancelled) clearLocalSession();
+        }
+      } finally {
+        if (!cancelled) setSessionReady(true);
+      }
+    };
+
+    verifyStoredSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clearLocalSession]);
 
   // تسجيل الخروج
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(REFRESH_TOKEN_KEY);
-      localStorage.removeItem(USER_KEY);
-    } catch (e) {
-      console.error('فشل إزالة الجلسة:', e);
+  const logout = useCallback(() => {
+    const currentAccessToken = localStorage.getItem(TOKEN_KEY);
+    const currentRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+    const validAccessToken =
+      currentAccessToken && !isTokenExpired(currentAccessToken) ? currentAccessToken : null;
+
+    clearLocalSession();
+
+    if (currentRefreshToken || validAccessToken) {
+      authService.logout(currentRefreshToken, validAccessToken).catch(() => {});
     }
-  };
+  }, [clearLocalSession]);
+
+  // الاستماع لأحداث انتهاء الجلسة أو تجديد التوكن من Axios Interceptor
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setToken(null);
+      setUser(null);
+    };
+
+    const handleTokenRefreshed = (e) => {
+      if (e.detail?.token) {
+        setToken(e.detail.token);
+      }
+    };
+
+    window.addEventListener('auth-session-expired', handleSessionExpired);
+    window.addEventListener('auth-token-refreshed', handleTokenRefreshed);
+    return () => {
+      window.removeEventListener('auth-session-expired', handleSessionExpired);
+      window.removeEventListener('auth-token-refreshed', handleTokenRefreshed);
+    };
+  }, []);
 
   /**
    * استخراج بيانات المستخدم من الرد والـ JWT
@@ -170,22 +300,27 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const contextValue = useMemo(
+    () => ({
+      token,
+      user,
+      sessionReady,
+      isAuthenticated: !!token,
+      isAdmin: user?.role === 'admin',
+      isVendor: user?.role === 'vendor',
+      isCustomer: user?.role === 'customer' || (!user?.role && !!token),
+      loading,
+      login,
+      registerCustomer,
+      registerVendor,
+      logout,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [token, user, sessionReady, loading, logout]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        token,
-        user,
-        isAuthenticated: !!token,
-        isAdmin: user?.role === 'admin',
-        isVendor: user?.role === 'vendor',
-        isCustomer: user?.role === 'customer' || (!user?.role && !!token),
-        loading,
-        login,
-        registerCustomer,
-        registerVendor,
-        logout,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

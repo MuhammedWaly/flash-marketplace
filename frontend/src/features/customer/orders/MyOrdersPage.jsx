@@ -1,10 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { orderService } from '../../../services/orderService';
-import { orderHubService } from '../../../services/orderHubService';
 import { CustomerOrderCard } from './components/CustomerOrderCard';
 import { RatingModal } from './RatingModal';
-import { Bell, CheckCircle2 } from 'lucide-react';
+import { Bell, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export function MyOrdersPage() {
   const [orders, setOrders] = useState([]);
@@ -16,16 +15,8 @@ export function MyOrdersPage() {
   const [error, setError] = useState(null);
   const [ratingModalOrder, setRatingModalOrder] = useState(null);
   const [statusAlert, setStatusAlert] = useState(null);
-  const [isConnected, setIsConnected] = useState(orderHubService.isConnected());
-
-  // متابعة حالة اتصال البث المباشر (SignalR)
-  useEffect(() => {
-    setIsConnected(orderHubService.isConnected());
-    const unsub = orderHubService.onConnectionStatus((status) => {
-      setIsConnected(status === 'connected');
-    });
-    return unsub;
-  }, []);
+  const [feedback, setFeedback] = useState(null);
+  const alertTimerRef = useRef(null);
 
   // تحديث قائمة الطلبات لحظياً عند وصول حدث من CustomerLayout
   useEffect(() => {
@@ -48,7 +39,8 @@ export function MyOrdersPage() {
         restaurantName: payload.restaurantName,
       });
 
-      setTimeout(() => {
+      if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+      alertTimerRef.current = setTimeout(() => {
         setStatusAlert((current) => (current?.orderId === payload.orderId ? null : current));
       }, 7000);
     };
@@ -56,6 +48,7 @@ export function MyOrdersPage() {
     window.addEventListener('customer-order-status-changed', handleStatusEvent);
     return () => {
       window.removeEventListener('customer-order-status-changed', handleStatusEvent);
+      if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
     };
   }, []);
 
@@ -115,11 +108,13 @@ export function MyOrdersPage() {
   const handleSendRating = async (orderId, ratingData) => {
     try {
       await orderService.rateOrder(orderId, ratingData);
-      alert('تم إرسال تقييمك بنجاح، شكراً لمشاركتك!');
       setRatingModalOrder(null);
+      setFeedback({ type: 'success', text: 'تم إرسال تقييمك بنجاح، شكراً لمشاركتك!' });
+      setTimeout(() => setFeedback(null), 4000);
     } catch (err) {
       console.error('فشل إرسال التقييم:', err);
-      alert('حدث خطأ أثناء إرسال التقييم، يرجى المحاولة لاحقاً.');
+      setFeedback({ type: 'error', text: err.message || 'حدث خطأ أثناء إرسال التقييم، يرجى المحاولة لاحقاً.' });
+      setTimeout(() => setFeedback(null), 5000);
     }
   };
 
@@ -130,7 +125,6 @@ export function MyOrdersPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-ink">سجل طلباتي</h1>
-           
           </div>
           <p className="text-xs text-ink-muted mt-0.5">تتبع مراحل تنفيذ طلباتك الحالية وسجل العمليات السابقة لحظياً</p>
         </div>
@@ -139,9 +133,32 @@ export function MyOrdersPage() {
         </Link>
       </div>
 
+      {/* Rating Feedback Banner */}
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+            feedback.type === 'success'
+              ? 'bg-success-light border-success/20 text-success'
+              : 'bg-danger-light border-danger/20 text-danger'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-bold px-2 py-0.5 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Floating Status Update Alert */}
       {statusAlert && (
-        <div className="p-4 bg-accent/10 border border-accent/30 rounded-xl flex items-center justify-between gap-3 text-xs text-ink animate-bounce shadow-sm">
+        <div className="p-4 bg-accent-light border border-accent/30 rounded-xl flex items-center justify-between gap-3 text-xs text-ink shadow-sm">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-full bg-accent text-white flex items-center justify-center shrink-0">
               <Bell size={14} />

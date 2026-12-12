@@ -1,6 +1,5 @@
-import React from "react";
 import { Upload } from "lucide-react";
-import { DEFAULT_COVER, DEFAULT_LOGO, COVER_PRESETS } from "../constants";
+import { DEFAULT_COVER, DEFAULT_LOGO } from "../constants";
 
 /**
  * VendorVisualIdentity Component
@@ -14,7 +13,6 @@ export function VendorVisualIdentity({
   onCoverFileChange,
   onLogoUrlChange,
   onCoverUrlChange,
-  onSelectPreset,
 }) {
   const activeCover = coverPreview || settings.coverImageUrl || DEFAULT_COVER;
   const activeLogo = logoPreview || settings.logoUrl || DEFAULT_LOGO;
@@ -24,21 +22,15 @@ export function VendorVisualIdentity({
       <div className="flex items-center justify-between pb-3 border-b border-rule">
         <div>
           <h2 className="text-sm font-bold text-ink flex items-center gap-2">
-            الهوية البصرية وغلاف الهيرو الترويجي (Profile & Cover Banner)
+            Profile & Cover Banner
           </h2>
-          <p className="text-xs text-ink-muted mt-0.5">
-            يظهر هذا الغلاف في أعلى صفحة مطعمك لجذب العملاء بأنيميشن حركي مشهي
-          </p>
         </div>
-        <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-          معاينة حية ومباشرة
-        </span>
       </div>
 
       {/* Live Interactive Hero Banner Preview with Animation */}
       <div className="space-y-2">
         <span className="text-xs font-bold text-ink-secondary block">
-          معاينة الغلاف الحي في صفحة المطعم (Live Cover Preview):
+          Live Cover Preview:
         </span>
         <div className="relative h-48 sm:h-56 w-full rounded-2xl overflow-hidden bg-ink border border-rule shadow-inner select-none">
           <img
@@ -72,7 +64,9 @@ export function VendorVisualIdentity({
                 {settings.name || "اسم مطعمك التجاري"}
               </span>
               <span className="text-[10px] text-amber-300 font-medium block">
-                {settings.addressTitle ? `فرع ${settings.addressTitle}` : "طازج ويُحضر عند الطلب خصيصاً لك"}
+                {settings.addressTitle
+                  ? `فرع ${settings.addressTitle}`
+                  : "طازج ويُحضر عند الطلب خصيصاً لك"}
               </span>
             </div>
           </div>
@@ -80,27 +74,6 @@ export function VendorVisualIdentity({
       </div>
 
       {/* Preset Buttons for Quick Appealing Covers */}
-      <div className="space-y-2 pt-2">
-        <span className="text-xs font-semibold text-ink-muted block">
-          أو اختر غلافاً شهياً جاهزاً بضغطة زر:
-        </span>
-        <div className="flex items-center gap-2 flex-wrap">
-          {COVER_PRESETS.map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => onSelectPreset(preset.url)}
-              className={`text-xs px-3 py-1.5 rounded-lg border transition-all cursor-pointer font-medium ${
-                activeCover === preset.url
-                  ? "bg-amber-50 border-amber-500 text-amber-900 font-bold shadow-xs"
-                  : "bg-paper hover:bg-paper-subtle border-rule text-ink-secondary"
-              }`}
-            >
-              {preset.name}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* Inputs for Custom Logo & Cover URL / Upload */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-rule">
@@ -110,16 +83,6 @@ export function VendorVisualIdentity({
             لوجو / صورة بروفايل المطعم
           </label>
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl border border-rule overflow-hidden bg-surface flex-shrink-0">
-              <img
-                src={activeLogo}
-                alt="لوجو"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  e.currentTarget.src = DEFAULT_LOGO;
-                }}
-              />
-            </div>
             <label className="flex-1 cursor-pointer">
               <span className="btn btn-outline text-xs py-1.5 px-3 inline-flex items-center gap-1.5 w-full justify-center">
                 <Upload size={13} />

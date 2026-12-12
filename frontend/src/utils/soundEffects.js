@@ -26,7 +26,9 @@ export function unlockAudio() {
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
-  } catch {}
+  } catch {
+    // ignore unsupported audio context errors
+  }
 }
 
 /**
@@ -59,7 +61,7 @@ function playTone(freq, startTime, duration, gainValue = 0.3) {
 
     osc.start(startTime);
     osc.stop(startTime + duration);
-  } catch (err) {
+  } catch {
     // الصمت بأمان في حال اعتراض المتصفح للصوت
   }
 }

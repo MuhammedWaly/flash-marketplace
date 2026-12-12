@@ -1,4 +1,3 @@
-import React from 'react';
 
 /**
  * HomeCategoryBar Component
@@ -11,7 +10,7 @@ export function HomeCategoryBar({
 }) {
   return (
     <nav aria-label="أقسام الأطعمة" className="border-b border-rule bg-surface sticky top-16 z-10 shadow-2xs">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
         <div className="flex items-center gap-2 overflow-x-auto py-3 no-scrollbar">
           {categories.map((cat) => (
             <button

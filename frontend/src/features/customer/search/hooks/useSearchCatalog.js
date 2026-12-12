@@ -39,8 +39,23 @@ export function useSearchCatalog() {
     hasNextPage: false,
   });
   const [dishes, setDishes] = useState([]);
+  const [dishesTotalCount, setDishesTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  // مزامنة الفلاتر المحلية عند تغير رابط البحث (URL SearchParams) من خارج الصفحة بدون Cascading Effects
+  const urlSyncKey = `${queryParam}|${tabParam}|${deliverableOnlyParam}|${minRatingParam ?? ''}|${minPriceParam}|${maxPriceParam}`;
+  const [prevUrlSyncKey, setPrevUrlSyncKey] = useState(urlSyncKey);
+
+  if (prevUrlSyncKey !== urlSyncKey) {
+    setPrevUrlSyncKey(urlSyncKey);
+    setSearchQuery(queryParam);
+    setActiveTab(tabParam);
+    setDeliverableOnly(deliverableOnlyParam);
+    setMinRating(minRatingParam);
+    setMinPriceInput(minPriceParam);
+    setMaxPriceInput(maxPriceParam);
+  }
 
   // 1. جلب التصنيفات الحقيقية من السيرفر
   useEffect(() => {
@@ -89,9 +104,15 @@ export function useSearchCatalog() {
         if (isMounted) {
           const resObj = response?.restaurants;
           const resList = Array.isArray(resObj) ? resObj : resObj?.items || [];
-          const dishList = response?.dishes?.items || response?.dishes || [];
+          const dishesObj = response?.dishes;
+          const dishList = Array.isArray(dishesObj) ? dishesObj : dishesObj?.items || [];
           setRestaurants(resList);
           setDishes(dishList);
+          setDishesTotalCount(
+            dishesObj && !Array.isArray(dishesObj)
+              ? dishesObj.totalCount ?? dishList.length
+              : dishList.length
+          );
 
           if (resObj && !Array.isArray(resObj)) {
             setRestaurantsPagination({
@@ -121,6 +142,7 @@ export function useSearchCatalog() {
           setError('تعذر جلب نتائج البحث من الخادم.');
           setRestaurants([]);
           setDishes([]);
+          setDishesTotalCount(0);
         }
       } finally {
         if (isMounted) setIsLoading(false);
@@ -184,8 +206,12 @@ export function useSearchCatalog() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const filteredRestaurants = restaurants.filter(
-    (r) => (!deliverableOnly ? true : r.isDeliverable !== false)
+  const filteredRestaurants = restaurants.filter((r) =>
+    !deliverableOnly ? true : (r.canDeliver ?? r.isDeliverable) !== false
+  );
+
+  const filteredDishes = dishes.filter((d) =>
+    !deliverableOnly ? true : (d.restaurantCanDeliver ?? d.canDeliver ?? d.isDeliverable) !== false
   );
 
   return {
@@ -208,7 +234,8 @@ export function useSearchCatalog() {
     categories,
     restaurants: filteredRestaurants,
     restaurantsPagination,
-    dishes,
+    dishes: filteredDishes,
+    dishesTotalCount,
     isLoading,
     error,
     updateQueryParam,

@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
  * Connects component to SignalR order events with auto cleanup.
  */
 export function useOrderHub({ onOrderReceived, onOrderStatusChanged, restaurantId } = {}) {
-  const { isAuthenticated, token } = useAuth();
+  const { isAuthenticated, token, sessionReady } = useAuth();
   const [connectionStatus, setConnectionStatus] = useState(
     orderHubService.isConnected() ? 'connected' : 'disconnected'
   );
@@ -26,7 +26,10 @@ export function useOrderHub({ onOrderReceived, onOrderStatusChanged, restaurantI
   useEffect(() => {
     if (!isAuthenticated || !token) {
       orderHubService.stop();
-      setConnectionStatus('disconnected');
+      return;
+    }
+
+    if (!sessionReady) {
       return;
     }
 
@@ -60,11 +63,13 @@ export function useOrderHub({ onOrderReceived, onOrderStatusChanged, restaurantI
         orderHubService.leaveRestaurant(restaurantId);
       }
     };
-  }, [isAuthenticated, token, restaurantId]);
+  }, [isAuthenticated, token, sessionReady, restaurantId]);
+
+  const effectiveStatus = isAuthenticated && token ? connectionStatus : 'disconnected';
 
   return {
-    connectionStatus,
-    isConnected: connectionStatus === 'connected',
+    connectionStatus: effectiveStatus,
+    isConnected: effectiveStatus === 'connected',
     joinOrder: (id) => orderHubService.joinOrder(id),
     joinRestaurant: (id) => orderHubService.joinRestaurant(id),
   };

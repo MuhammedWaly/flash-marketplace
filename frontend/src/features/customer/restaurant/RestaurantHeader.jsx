@@ -1,6 +1,4 @@
-import React from 'react';
 import { Star, Clock, Bike, MapPin, CheckCircle2 } from 'lucide-react';
-import { Badge } from '../../../components/ui';
 
 /**
  * RestaurantHeader Component

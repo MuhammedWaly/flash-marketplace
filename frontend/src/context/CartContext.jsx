@@ -1,109 +1,51 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { cartService } from '../services/cartService';
 import { useAuth } from './AuthContext';
-
-const STORAGE_KEY = 'foodmarketplace_user_cart';
-// مهلة صلاحية سلة الزائر في الـ localStorage (24 ساعة)
-const GUEST_CART_TTL_MS = 24 * 60 * 60 * 1000;
+import {
+  EMPTY_CART,
+  readStoredCart,
+  writeStoredCart,
+  clearStoredCart,
+  isStoredCartExpired,
+  normalizeServerCart,
+} from '../utils/cartStorage';
 
 const CartContext = createContext(null);
 
 /**
  * CartProvider
- * محرك السلة المسؤول عن:
- * 1. دعم تجربة الزائر (Guest Cart) محلياً مع مهلة زمنية (TTL).
- * 2. ترحيل السلة تلقائياً إلى السيرفر (HybridCache) فور تسجيل الدخول أو التسجيل.
- * 3. عزل الجلسات وحماية الخصوصية عند تسجيل الخروج أو التبديل بين الحسابات.
- * 4. كشف تضارب المطاعم (409 Conflict) والتحكم في الاستبدال.
+ * محرك السلة: دعم الزائر مع TTL، الترحيل التلقائي للـ HybridCache، عزل الحسابات، وكشف تضارب المطاعم.
  */
 export function CartProvider({ children }) {
-  const { token, isAuthenticated } = useAuth();
+  const { token, isAuthenticated, isCustomer, sessionReady } = useAuth();
 
-  // تهيئة الحالة مع فحص الصلاحية الزمنية للـ localStorage
-  const [cartState, setCartState] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) {
-        return { restaurant: null, items: [] };
-      }
-      const parsed = JSON.parse(saved);
-      // فحص انتهاء الوقت للزائر
-      if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
-        localStorage.removeItem(STORAGE_KEY);
-        return { restaurant: null, items: [] };
-      }
-      return {
-        restaurant: parsed.restaurant || null,
-        items: Array.isArray(parsed.items) ? parsed.items : [],
-      };
-    } catch (e) {
-      console.error('فشل قراءة السلة من localStorage:', e);
-      return { restaurant: null, items: [] };
-    }
-  });
-
+  const [cartState, setCartState] = useState(readStoredCart);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [conflictData, setConflictData] = useState(null);
 
   const prevTokenRef = useRef(token);
   const isMigratingRef = useRef(false);
 
-  // دالة مساعدة لتحديث الحالة ببيانات السلة القادمة من السيرفر
   const applyServerCart = useCallback((serverCart) => {
-    if (serverCart && serverCart.items) {
-      const restId = serverCart.resturantId || serverCart.restaurantId;
-      const restName = serverCart.resturantName || serverCart.restaurantName || 'المطعم';
-      setCartState({
-        restaurant: restId ? { id: restId, name: restName, deliveryFee: 15 } : null,
-        items: serverCart.items.map((it) => ({
-          id: it.dishId || it.id,
-          name: it.dishName || it.name || 'صنف',
-          price: Number(it.unitPrice || it.price || 0),
-          qty: it.quantity || it.qty || 1,
-          imageUrl: it.imageUrl || '',
-        })),
-      });
-    } else {
-      setCartState({ restaurant: null, items: [] });
-    }
+    setCartState(normalizeServerCart(serverCart));
   }, []);
 
   // حفظ محلي في localStorage مع تجديد الـ TTL
   useEffect(() => {
-    try {
-      if (!cartState.items || cartState.items.length === 0) {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        const payload = {
-          restaurant: cartState.restaurant,
-          items: cartState.items,
-          expiresAt: Date.now() + GUEST_CART_TTL_MS,
-          updatedAt: Date.now(),
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      }
-    } catch (e) {
-      console.error('فشل حفظ السلة في localStorage:', e);
-    }
+    writeStoredCart(cartState);
   }, [cartState]);
 
   // فحص دوري لمسح سلة الزائر في حال انتهاء الـ TTL
   useEffect(() => {
     const checkExpiration = () => {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
-            localStorage.removeItem(STORAGE_KEY);
-            setCartState({ restaurant: null, items: [] });
-          }
-        }
-      } catch {}
+      if (isStoredCartExpired()) {
+        clearStoredCart();
+        setCartState(EMPTY_CART);
+      }
     };
 
     checkExpiration();
-    const interval = setInterval(checkExpiration, 60000); // كل دقيقة
+    const interval = setInterval(checkExpiration, 60000);
     return () => clearInterval(interval);
   }, []);
 
@@ -112,15 +54,14 @@ export function CartProvider({ children }) {
     const prevToken = prevTokenRef.current;
     prevTokenRef.current = token;
 
-    // 1. حالة تسجيل الخروج (Logout): تنظيف فوري لعزل الحسابات
     if (prevToken && !token) {
-      setCartState({ restaurant: null, items: [] });
-      localStorage.removeItem(STORAGE_KEY);
+      setCartState(EMPTY_CART);
+      clearStoredCart();
       return;
     }
 
     // 2. حالة تسجيل الدخول أو إنشاء حساب (Login / Register): ترحيل سلة الزائر إن وجدت
-    if (!prevToken && token) {
+    if (!prevToken && token && isCustomer) {
       const migrateOrFetch = async () => {
         if (isMigratingRef.current) return;
         isMigratingRef.current = true;
@@ -168,11 +109,15 @@ export function CartProvider({ children }) {
 
       migrateOrFetch();
     }
-  }, [token, cartState.items, cartState.restaurant, applyServerCart]);
+  }, [token, isCustomer, cartState.items, cartState.restaurant, applyServerCart]);
 
-  // مزامنة أولية عند تحميل التطبيق إذا كان المستخدم مسجلاً بالفعل
+  // مزامنة أولية عند تحميل التطبيق بعد التأكد من صلاحية جلسة العميل
+  const initialSyncedRef = useRef(false);
   useEffect(() => {
-    if (token && cartState.items.length === 0) {
+    if (!sessionReady || initialSyncedRef.current) return;
+    initialSyncedRef.current = true;
+
+    if (token && isCustomer && cartState.items.length === 0) {
       cartService
         .getCart()
         .then((serverCart) => {
@@ -184,7 +129,7 @@ export function CartProvider({ children }) {
           console.warn('Initial server cart fetch warning:', err);
         });
     }
-  }, []); // Run once on mount
+  }, [sessionReady, token, isCustomer, cartState.items.length, applyServerCart]);
 
   // ── الحسابات المالية (Getters) ──
   const itemsCount = cartState.items.reduce((sum, item) => sum + item.qty, 0);
@@ -242,24 +187,21 @@ export function CartProvider({ children }) {
     // 1. تحديث فوري وسريع (Optimistic UI)
     setCartState((prev) => {
       const existingIndex = prev.items.findIndex((item) => item.id === dish.id);
-      let updatedItems = [];
-
-      if (existingIndex > -1) {
-        updatedItems = prev.items.map((item, index) =>
-          index === existingIndex ? { ...item, qty: item.qty + 1 } : item
-        );
-      } else {
-        updatedItems = [
-          ...prev.items,
-          {
-            id: dish.id,
-            name: dish.name || dish.dishName,
-            price: Number(dish.price || dish.unitPrice || 0),
-            qty: 1,
-            imageUrl: dish.imageUrl || '',
-          },
-        ];
-      }
+      const updatedItems =
+        existingIndex > -1
+          ? prev.items.map((item, index) =>
+              index === existingIndex ? { ...item, qty: item.qty + 1 } : item
+            )
+          : [
+              ...prev.items,
+              {
+                id: dish.id,
+                name: dish.name || dish.dishName,
+                price: Number(dish.price || dish.unitPrice || 0),
+                qty: 1,
+                imageUrl: dish.imageUrl || '',
+              },
+            ];
 
       return {
         restaurant: {
@@ -346,49 +288,62 @@ export function CartProvider({ children }) {
   };
 
   const increaseQty = async (itemId) => {
-    if (isAuthenticated) {
-      try {
-        await cartService.addItem({
-          dishId: itemId,
-          quantity: 1,
-          overrideExisting: false,
-        });
-      } catch (e) {
-        console.warn('Server offline on increase:', e);
-      }
-    }
+    const target = cartState.items.find((item) => item.id === itemId);
+    if (!target) return;
+
+    const nextQty = target.qty + 1;
+    const previousState = cartState;
 
     setCartState((prev) => ({
       ...prev,
       items: prev.items.map((item) =>
-        item.id === itemId ? { ...item, qty: item.qty + 1 } : item
+        item.id === itemId ? { ...item, qty: nextQty } : item
       ),
     }));
+
+    if (isAuthenticated && isCustomer) {
+      try {
+        await cartService.updateItem(itemId, nextQty);
+      } catch (e) {
+        console.warn('Cart sync failed on increaseQty:', e);
+        setCartState(previousState);
+      }
+    }
   };
 
   const decreaseQty = async (itemId) => {
     const target = cartState.items.find((item) => item.id === itemId);
     if (!target) return;
 
-    if (isAuthenticated && target.qty <= 1) {
-      cartService.removeItem(itemId).catch(() => {});
-    }
+    const previousState = cartState;
+    const nextQty = target.qty - 1;
 
     setCartState((prev) => {
-      let updatedItems = [];
-      if (target.qty <= 1) {
-        updatedItems = prev.items.filter((item) => item.id !== itemId);
-      } else {
-        updatedItems = prev.items.map((item) =>
-          item.id === itemId ? { ...item, qty: item.qty - 1 } : item
-        );
-      }
+      const updatedItems =
+        nextQty <= 0
+          ? prev.items.filter((item) => item.id !== itemId)
+          : prev.items.map((item) =>
+              item.id === itemId ? { ...item, qty: nextQty } : item
+            );
 
       return {
         restaurant: updatedItems.length === 0 ? null : prev.restaurant,
         items: updatedItems,
       };
     });
+
+    if (isAuthenticated && isCustomer) {
+      try {
+        if (nextQty <= 0) {
+          await cartService.removeItem(itemId);
+        } else {
+          await cartService.updateItem(itemId, nextQty);
+        }
+      } catch (e) {
+        console.warn('Cart sync failed on decreaseQty:', e);
+        setCartState(previousState);
+      }
+    }
   };
 
   const removeItem = async (itemId) => {
@@ -417,35 +372,50 @@ export function CartProvider({ children }) {
         console.warn('Server offline on clearCart:', e);
       }
     }
-    setCartState({ restaurant: null, items: [] });
-    localStorage.removeItem(STORAGE_KEY);
+    setCartState(EMPTY_CART);
+    clearStoredCart();
   };
 
-  const openDrawer = () => setIsDrawerOpen(true);
-  const closeDrawer = () => setIsDrawerOpen(false);
+  const openDrawer = useCallback(() => setIsDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
+
+  const contextValue = useMemo(
+    () => ({
+      restaurant: cartState.restaurant,
+      items: cartState.items,
+      itemsCount,
+      subtotal,
+      deliveryFee,
+      totalPrice,
+      isDrawerOpen,
+      conflictData,
+      addItem,
+      increaseQty,
+      decreaseQty,
+      removeItem,
+      clearCart,
+      openDrawer,
+      closeDrawer,
+      resolveConflictAndReplace,
+      cancelConflict,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      cartState.restaurant,
+      cartState.items,
+      itemsCount,
+      subtotal,
+      deliveryFee,
+      totalPrice,
+      isDrawerOpen,
+      conflictData,
+      openDrawer,
+      closeDrawer,
+    ]
+  );
 
   return (
-    <CartContext.Provider
-      value={{
-        restaurant: cartState.restaurant,
-        items: cartState.items,
-        itemsCount,
-        subtotal,
-        deliveryFee,
-        totalPrice,
-        isDrawerOpen,
-        conflictData,
-        addItem,
-        increaseQty,
-        decreaseQty,
-        removeItem,
-        clearCart,
-        openDrawer,
-        closeDrawer,
-        resolveConflictAndReplace,
-        cancelConflict,
-      }}
-    >
+    <CartContext.Provider value={contextValue}>
       {children}
     </CartContext.Provider>
   );

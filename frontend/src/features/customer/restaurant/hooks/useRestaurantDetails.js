@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
 import { restaurantService } from "../../../../services/restaurantService";
+import { useLocationState } from "../../../../context/LocationContext";
 
 /**
  * Custom Hook: useRestaurantDetails
  * Fetches restaurant profile details and customer reviews concurrently
  */
 export function useRestaurantDetails(restaurantId) {
+  const { selectedLocation } = useLocationState();
   const [restaurant, setRestaurant] = useState(null);
   const [dishes, setDishes] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -19,7 +21,10 @@ export function useRestaurantDetails(restaurantId) {
       setError(null);
       try {
         const [restRes, reviewsRes] = await Promise.allSettled([
-          restaurantService.getRestaurantById(restaurantId),
+          restaurantService.getRestaurantById(restaurantId, {
+            userLat: selectedLocation?.isConfigured ? selectedLocation.lat : undefined,
+            userLng: selectedLocation?.isConfigured ? selectedLocation.lng : undefined,
+          }),
           restaurantService.getRestaurantReviews(restaurantId, {
             pageNumber: 1,
             pageSize: 50,
@@ -57,7 +62,7 @@ export function useRestaurantDetails(restaurantId) {
     return () => {
       isMounted = false;
     };
-  }, [restaurantId]);
+  }, [restaurantId, selectedLocation?.lat, selectedLocation?.lng, selectedLocation?.isConfigured]);
 
   return {
     restaurant,

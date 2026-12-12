@@ -1,13 +1,23 @@
-import React, { Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
+import { Routes, Route } from 'react-router-dom';
 import { PageLoader } from '../components/ui';
 import { ProtectedRoute } from './ProtectedRoute';
+import { NotFoundPage } from '../components/shared/NotFoundPage';
 
-// Layouts
+// Layouts (CustomerLayout eager for primary entry; secondary portals lazy-loaded)
 import { CustomerLayout } from '../layouts/CustomerLayout';
-import { VendorLayout } from '../layouts/VendorLayout';
-import { AdminLayout } from '../layouts/AdminLayout';
-import { AuthLayout } from '../layouts/AuthLayout';
+
+const VendorLayout = lazy(() =>
+  import('../layouts/VendorLayout').then((module) => ({ default: module.VendorLayout }))
+);
+
+const AdminLayout = lazy(() =>
+  import('../layouts/AdminLayout').then((module) => ({ default: module.AdminLayout }))
+);
+
+const AuthLayout = lazy(() =>
+  import('../layouts/AuthLayout').then((module) => ({ default: module.AuthLayout }))
+);
 
 // Lazy Loaded Feature Pages - Admin
 const AdminDashboardPage = lazy(() =>
@@ -134,7 +144,14 @@ export function AppRoutes() {
               </ProtectedRoute>
             }
           />
-          <Route path="payment/success" element={<PaymentSuccessPage />} />
+          <Route
+            path="payment/success"
+            element={
+              <ProtectedRoute requiredRole="customer">
+                <PaymentSuccessPage />
+              </ProtectedRoute>
+            }
+          />
         </Route>
 
         {/* ── مسار لوحة تحكم صاحب المطعم (محمي بـ Role Guard: vendor فقط) ── */}
@@ -173,6 +190,9 @@ export function AppRoutes() {
           <Route path="/register-customer" element={<RegisterCustomerPage />} />
           <Route path="/register-vendor" element={<RegisterVendorPage />} />
         </Route>
+
+        {/* ── مسار 404 للصفحات غير الموجودة ── */}
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>
   );

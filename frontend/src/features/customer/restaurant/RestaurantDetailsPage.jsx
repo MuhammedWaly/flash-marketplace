@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useCart } from "../../../context/CartContext";
 import { useRestaurantDetails } from "./hooks/useRestaurantDetails";

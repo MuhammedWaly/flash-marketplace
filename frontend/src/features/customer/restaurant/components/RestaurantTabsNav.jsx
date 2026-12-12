@@ -1,4 +1,3 @@
-import React from "react";
 import { UtensilsCrossed, MessageSquare } from "lucide-react";
 
 /**

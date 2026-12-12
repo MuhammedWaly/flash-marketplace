@@ -27,7 +27,15 @@ export function useAdminFinance() {
   }, [searchTerm]);
 
   useEffect(() => {
-    loadFinanceData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        loadFinanceData();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadFinanceData]);
 
   const updateCommission = async (id, commissionRate) => {

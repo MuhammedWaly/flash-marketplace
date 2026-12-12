@@ -1,4 +1,3 @@
-import React from "react";
 import { CreditCard, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 /**

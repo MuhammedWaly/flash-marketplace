@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check, Clock, ChefHat, Bike, CheckCircle2 } from 'lucide-react';
 
 /**

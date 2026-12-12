@@ -1,4 +1,3 @@
-import React from "react";
 import { Star, Clock, Share2 } from "lucide-react";
 import { DEFAULT_COVER, DEFAULT_LOGO, getFullImageUrl } from "../constants";
 
@@ -20,7 +19,9 @@ export function RestaurantHeroCover({
   try {
     const raw = localStorage.getItem(`vendor_media_${restaurant.id}`);
     if (raw) cachedMedia = JSON.parse(raw);
-  } catch {}
+  } catch {
+    // ignore corrupted localStorage cache
+  }
 
   const coverSrc = getFullImageUrl(
     restaurant.coverImageUrl || cachedMedia.coverImageUrl,

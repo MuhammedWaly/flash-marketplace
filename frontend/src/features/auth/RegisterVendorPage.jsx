@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AuthSplitBanner } from '../../components/shared/AuthSplitBanner';
+import { BrandLogo } from '../../components/shared/BrandLogo';
 
 export function RegisterVendorPage() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export function RegisterVendorPage() {
   });
 
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -40,17 +41,16 @@ export function RegisterVendorPage() {
       {/* Side 1: Brand intro (Editorial Banner) */}
       <AuthSplitBanner
         title="شراكة تجارية عادلة ومباشرة"
-        description="انضم لشبكة المطاعم الشريكة في منصة طلبلي، واستقبل طلبات زبائن منطقتك مع تحكم كامل بنطاق التوصيل الجغرافي وقوائم الوجبات."
-        copyright="© 2026 طلبلي للشركاء. جميع الحقوق محفوظة."
+        description="انضم لشبكة المطاعم الشريكة في منصة Flash، واستقبل طلبات زبائن منطقتك مع تحكم كامل بنطاق التوصيل الجغرافي وقوائم الوجبات."
+        copyright="© 2026 Flash للشركاء. جميع الحقوق محفوظة."
       />
 
       {/* Side 2: Form Container */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-12 overflow-y-auto">
         <div className="w-full max-w-lg space-y-6 bg-surface border border-rule rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="md:hidden text-center mb-2">
-            <Link to="/" className="inline-flex items-center gap-2">
-              <span className="text-xl font-bold text-ink">طلبلي</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
+            <Link to="/" className="group inline-flex">
+              <BrandLogo size="md" />
             </Link>
           </div>
 
@@ -171,7 +171,7 @@ export function RegisterVendorPage() {
             <div className="pt-1">
               <label className="flex items-start gap-2 cursor-pointer text-xs text-ink-secondary">
                 <input type="checkbox" required className="mt-0.5 rounded accent-accent" />
-                <span>أوافق على شروط وأحكام شراكة المطاعم في منصة طلبلي.</span>
+                <span>أوافق على شروط وأحكام شراكة المطاعم في منصة Flash.</span>
               </label>
             </div>
 

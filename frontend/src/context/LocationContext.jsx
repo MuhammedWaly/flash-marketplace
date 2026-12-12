@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { locationService } from '../services/locationService';
 import { useAuth } from './AuthContext';
 
@@ -21,7 +21,7 @@ const LocationContext = createContext(null);
  * مربوط بـ GET & POST /api/locations/customer
  */
 export function LocationProvider({ children }) {
-  const { token, isAuthenticated, isVendor } = useAuth();
+  const { token, isAuthenticated, isCustomer } = useAuth();
 
   const [selectedLocation, setSelectedLocation] = useState(() => {
     try {
@@ -36,11 +36,10 @@ export function LocationProvider({ children }) {
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [isLocationLoading, setIsLocationLoading] = useState(false);
 
-  // جلب موقع العميل من السيرفر فقط للعملاء (Customer) وليس لأصحاب المطاعم
+  // جلب موقع العميل من السيرفر فقط للعملاء (Customer) وليس لأصحاب المطاعم أو الأدمن
   const refreshCustomerLocation = useCallback(async () => {
     const currentToken = token || localStorage.getItem('foodmarketplace_auth_token');
-    // إذا كان المستخدم تاجراً أو غير مسجل، لا نسحب عنوان التوصيل للزبون
-    if (!currentToken || isVendor) return;
+    if (!currentToken || !isCustomer) return;
 
     setIsLocationLoading(true);
     try {
@@ -65,7 +64,9 @@ export function LocationProvider({ children }) {
         let parsed = null;
         try {
           parsed = saved ? JSON.parse(saved) : null;
-        } catch {}
+        } catch {
+          parsed = null;
+        }
 
         if (parsed && parsed.isConfigured && parsed.lat && parsed.lng) {
           try {
@@ -88,13 +89,20 @@ export function LocationProvider({ children }) {
     } finally {
       setIsLocationLoading(false);
     }
-  }, [token, isVendor]);
+  }, [token, isCustomer]);
 
   useEffect(() => {
-    if (isAuthenticated && !isVendor) {
-      refreshCustomerLocation();
-    }
-  }, [isAuthenticated, isVendor, refreshCustomerLocation]);
+    if (!isAuthenticated || !isCustomer) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        refreshCustomerLocation();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, isCustomer, refreshCustomerLocation]);
 
   // حفظ الموقع محلياً
   useEffect(() => {
@@ -110,7 +118,7 @@ export function LocationProvider({ children }) {
    * ترسل POST /api/locations/customer للباك إند
    */
   const updateLocation = async (coords, addressName, city) => {
-    const cleanAddress = (addressName || 'موقع محدد').replace(/[📍🏢🏠]/g, '').trim();
+    const cleanAddress = (addressName || 'موقع محدد').replace(/[\u{1F4CD}\u{1F3E2}\u{1F3E0}]/gu, '').trim();
     // استخراج اسم المحافظة ديناميكياً بناءً على ما رجعته الخريطة
     const derivedCity = city || cleanAddress.split(/[،,-]/)[0]?.trim() || 'موقع محدد';
 
@@ -125,9 +133,9 @@ export function LocationProvider({ children }) {
     setSelectedLocation(newLoc);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(newLoc));
 
-    // إرسال الإحداثيات للباك إند إذا كان المستخدم مسجلاً
+    // إرسال الإحداثيات للباك إند إذا كان المستخدم مسجلاً كعميل
     const currentToken = token || localStorage.getItem('foodmarketplace_auth_token');
-    if (currentToken) {
+    if (currentToken && isCustomer) {
       try {
         await locationService.saveCustomerLocation({
           latitude: Number(coords.lat),
@@ -141,21 +149,32 @@ export function LocationProvider({ children }) {
     }
   };
 
-  const openLocationModal = () => setIsLocationModalOpen(true);
-  const closeLocationModal = () => setIsLocationModalOpen(false);
+  const openLocationModal = useCallback(() => setIsLocationModalOpen(true), []);
+  const closeLocationModal = useCallback(() => setIsLocationModalOpen(false), []);
+
+  const contextValue = useMemo(
+    () => ({
+      selectedLocation,
+      isLocationModalOpen,
+      isLocationLoading,
+      updateLocation,
+      openLocationModal,
+      closeLocationModal,
+      refreshCustomerLocation,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      selectedLocation,
+      isLocationModalOpen,
+      isLocationLoading,
+      openLocationModal,
+      closeLocationModal,
+      refreshCustomerLocation,
+    ]
+  );
 
   return (
-    <LocationContext.Provider
-      value={{
-        selectedLocation,
-        isLocationModalOpen,
-        isLocationLoading,
-        updateLocation,
-        openLocationModal,
-        closeLocationModal,
-        refreshCustomerLocation,
-      }}
-    >
+    <LocationContext.Provider value={contextValue}>
       {children}
     </LocationContext.Provider>
   );

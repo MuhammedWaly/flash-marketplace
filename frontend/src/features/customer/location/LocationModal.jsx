@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Search, Check, Navigation, Loader2, AlertCircle } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -26,10 +26,10 @@ export function LocationModal() {
     lng: selectedLocation?.lng || 31.2117,
   });
   const [addressTitle, setAddressTitle] = useState(
-    selectedLocation?.addressName || 'الجيزة، الدقي - شارع التحرير'
+    selectedLocation?.isConfigured ? selectedLocation?.addressName || '' : ''
   );
   const [cityName, setCityName] = useState(
-    selectedLocation?.city || 'الجيزة'
+    selectedLocation?.isConfigured ? selectedLocation?.city || '' : ''
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [isGeocoding, setIsGeocoding] = useState(false);
@@ -39,16 +39,26 @@ export function LocationModal() {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
+  const coordsRef = useRef(coords);
+
+  useEffect(() => {
+    coordsRef.current = coords;
+  }, [coords]);
+
+  const [prevModalOpen, setPrevModalOpen] = useState(isLocationModalOpen);
 
   // تحديث الإحداثيات عند فتح المودال بموقع المستخدم المحفوظ
-  useEffect(() => {
-    if (isLocationModalOpen && selectedLocation?.lat && selectedLocation?.lng) {
+  if (isLocationModalOpen && !prevModalOpen) {
+    setPrevModalOpen(true);
+    if (selectedLocation?.lat && selectedLocation?.lng) {
       setCoords({ lat: selectedLocation.lat, lng: selectedLocation.lng });
-      setAddressTitle(selectedLocation.addressName || 'الجيزة، الدقي - شارع التحرير');
-      setCityName(selectedLocation.city || 'الجيزة');
+      setAddressTitle(selectedLocation.isConfigured ? selectedLocation.addressName || '' : '');
+      setCityName(selectedLocation.isConfigured ? selectedLocation.city || '' : '');
       setErrorMessage(null);
     }
-  }, [isLocationModalOpen, selectedLocation]);
+  } else if (!isLocationModalOpen && prevModalOpen) {
+    setPrevModalOpen(false);
+  }
 
   // دالة لجلب العنوان والمحافظة ديناميكياً عبر OpenStreetMap Nominatim
   const reverseGeocode = async (lat, lng) => {
@@ -75,12 +85,15 @@ export function LocationModal() {
   useEffect(() => {
     if (!isLocationModalOpen) return;
 
+    let invalidateTimer = null;
+    let resizeObserver = null;
+
     // مهلة قصيرة لضمان ظهور الـ DOM الخاص بالـ Modal
     const timer = setTimeout(() => {
       if (!mapContainerRef.current) return;
 
-      const initialLat = coords.lat || 30.0382;
-      const initialLng = coords.lng || 31.2117;
+      const initialLat = coordsRef.current.lat || 30.0382;
+      const initialLng = coordsRef.current.lng || 31.2117;
 
       // إنشاء كائن الخريطة
       if (!mapInstanceRef.current) {
@@ -119,6 +132,17 @@ export function LocationModal() {
 
         mapInstanceRef.current = map;
         markerRef.current = marker;
+
+        // إعادة حساب أبعاد حاوية الخريطة بعد انتهاء حركة فتح الـ Modal لضمان تحميل البلاطات أول مرة
+        requestAnimationFrame(() => map.invalidateSize());
+        invalidateTimer = setTimeout(() => map.invalidateSize(), 300);
+
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => {
+            mapInstanceRef.current?.invalidateSize();
+          });
+          resizeObserver.observe(mapContainerRef.current);
+        }
       } else {
         mapInstanceRef.current.invalidateSize();
         mapInstanceRef.current.setView([initialLat, initialLng], 14);
@@ -130,6 +154,8 @@ export function LocationModal() {
 
     return () => {
       clearTimeout(timer);
+      if (invalidateTimer) clearTimeout(invalidateTimer);
+      if (resizeObserver) resizeObserver.disconnect();
     };
   }, [isLocationModalOpen]);
 
@@ -280,7 +306,7 @@ export function LocationModal() {
           <div ref={mapContainerRef} className="w-full h-full" />
 
           {/* تلميح مساعدة عائم على الخريطة */}
-          <div className="absolute bottom-2 right-2 z-[400] bg-white/90 backdrop-blur px-2.5 py-1 rounded text-[10px] text-ink-muted border border-rule/70 pointer-events-none">
+          <div className="absolute top-2 left-2 z-[400] bg-white/90 backdrop-blur px-2.5 py-1 rounded text-[10px] text-ink-muted border border-rule/70 pointer-events-none">
             انقر على الخريطة أو اسحب الدبوس لتحديد نقطة التوصيل
           </div>
         </div>

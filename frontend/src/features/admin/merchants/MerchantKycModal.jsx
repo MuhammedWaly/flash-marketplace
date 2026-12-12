@@ -4,12 +4,8 @@ import {
   Store,
   User,
   Phone,
-  Mail,
   MapPin,
-  Compass,
   Percent,
-  Receipt,
-  FileCheck2,
   ShieldCheck,
   ShieldAlert,
   MessageCircle,
@@ -32,7 +28,7 @@ export function MerchantKycModal({ isOpen, onClose, merchant, onApprove, onOpenR
 
   const isPending = !merchant.isApproved;
   const whatsappUrl = merchant.phoneNumber
-    ? `https://wa.me/${merchant.phoneNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`مرحباً أستاذ ${merchant.ownerName}، نتواصل معك من إدارة منصة طلبلي بخصوص مراجعة متجر ${merchant.storeName}`)}`
+    ? `https://wa.me/${merchant.phoneNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`مرحباً أستاذ ${merchant.ownerName}، نتواصل معك من إدارة منصة Flash بخصوص مراجعة متجر ${merchant.storeName}`)}`
     : null;
 
   const mapUrl = merchant.latitude && merchant.longitude
@@ -220,7 +216,7 @@ export function MerchantKycModal({ isOpen, onClose, merchant, onApprove, onOpenR
             <div>
               <span className="font-bold text-ink text-xs block">نسبة عمولة المنصة المطبقة</span>
               <span className="text-[11px] text-ink-muted block">
-                تُستقطع تلقائياً من قيمة كل طلب يتم تنفيذه عبر تطبيق "طلبلي"
+                تُستقطع تلقائياً من قيمة كل طلب يتم تنفيذه عبر تطبيق Flash
               </span>
             </div>
           </div>

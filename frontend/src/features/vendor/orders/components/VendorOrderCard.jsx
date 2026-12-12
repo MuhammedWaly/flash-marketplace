@@ -1,15 +1,11 @@
-import React from "react";
 import {
   MapPin,
-  Phone,
   ExternalLink,
   Copy,
   Check,
   Navigation,
   UtensilsCrossed,
   Loader2,
-  ChefHat,
-  Bike,
   CheckCircle2,
   XCircle,
   Banknote,

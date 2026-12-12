@@ -1,4 +1,3 @@
-import React from 'react';
 import { Star, CheckCircle, MessageSquare } from 'lucide-react';
 
 /**

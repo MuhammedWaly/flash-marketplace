@@ -1,8 +1,8 @@
-import React, { useId } from 'react';
+import { useId } from 'react';
 
 /**
  * Input Component (UI Atom)
- * حقل إدخال نصوص أو أرقام مع دعم الـ Label ورسائل الخطأ
+ * حقل إدخال نصوص أو أرقام مع دعم الـ Label ورسائل الخطأ وخصائص ARIA
  */
 export function Input({
   label,
@@ -14,6 +14,7 @@ export function Input({
 }) {
   const generatedId = useId();
   const inputId = id || generatedId;
+  const errorId = `${inputId}-error`;
 
   return (
     <div className="w-full">
@@ -25,11 +26,15 @@ export function Input({
       <input
         id={inputId}
         type={type}
-        className={`form-input ${error ? '!border-red-500' : ''} ${className}`.trim()}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        className={`form-input ${error ? '!border-danger' : ''} ${className}`.trim()}
         {...props}
       />
       {error && (
-        <p className="text-xs text-red-600 mt-1 font-medium">{error}</p>
+        <p id={errorId} role="alert" className="text-xs text-danger mt-1 font-medium">
+          {error}
+        </p>
       )}
     </div>
   );
@@ -48,6 +53,7 @@ export function Select({
 }) {
   const generatedId = useId();
   const selectId = id || generatedId;
+  const errorId = `${selectId}-error`;
 
   return (
     <div className="w-full">
@@ -58,13 +64,17 @@ export function Select({
       )}
       <select
         id={selectId}
-        className={`form-select ${error ? '!border-red-500' : ''} ${className}`.trim()}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        className={`form-select ${error ? '!border-danger' : ''} ${className}`.trim()}
         {...props}
       >
         {children}
       </select>
       {error && (
-        <p className="text-xs text-red-600 mt-1 font-medium">{error}</p>
+        <p id={errorId} role="alert" className="text-xs text-danger mt-1 font-medium">
+          {error}
+        </p>
       )}
     </div>
   );

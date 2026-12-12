@@ -1,4 +1,3 @@
-import React from 'react';
 import { RestaurantCard } from '../home/RestaurantCard';
 import { DishCard } from './DishCard';
 import { FiltersSidebar } from './FiltersSidebar';
@@ -31,6 +30,7 @@ export function SearchPage() {
     restaurants,
     restaurantsPagination,
     dishes,
+    dishesTotalCount,
     isLoading,
     error,
     updateQueryParam,
@@ -48,8 +48,8 @@ export function SearchPage() {
         onSearchQueryChange={setSearchQuery}
         onSearchSubmit={handleSearchSubmit}
         queryParam={queryParam}
-        restaurantsCount={restaurants.length}
-        dishesCount={dishes.length}
+        restaurantsCount={restaurantsPagination?.totalCount ?? restaurants.length}
+        dishesCount={dishesTotalCount ?? dishes.length}
         sortParam={sortParam}
         onSortChange={(newSort) => updateQueryParam({ sort: newSort, page: 1 })}
       />

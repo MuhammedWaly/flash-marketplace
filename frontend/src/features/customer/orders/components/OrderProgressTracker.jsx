@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check, Clock, Utensils, Bike } from 'lucide-react';
 
 const STEPS = [

@@ -30,6 +30,15 @@ export const cartService = {
   },
 
   /**
+   * تحديث كمية صنف في السلة
+   * PUT /api/cart/items/:dishId
+   * payload: { quantity }
+   */
+  updateItem: async (dishId, quantity) => {
+    return await api.put(`/cart/items/${dishId}`, { quantity });
+  },
+
+  /**
    * حذف صنف من السلة
    * DELETE /api/cart/items/:dishId
    */

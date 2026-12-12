@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { searchService } from '../../../services/searchService';
 import { getFullImageUrl } from '../../../utils/imageUrl';
@@ -13,14 +13,17 @@ export function HeaderSearchBar() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [results, setResults] = useState([]);
-  
+  const [prevPath, setPrevPath] = useState(location.pathname);
+
   const containerRef = useRef(null);
   const debounceTimerRef = useRef(null);
+  const requestIdRef = useRef(0);
 
   // إغلاق الـ Dropdown عند الانتقال لأي صفحة أخرى
-  useEffect(() => {
-    setIsOpen(false);
-  }, [location.pathname]);
+  if (location.pathname !== prevPath) {
+    setPrevPath(location.pathname);
+    if (isOpen) setIsOpen(false);
+  }
 
   // إغلاق الـ Dropdown عند النقر خارجه
   useEffect(() => {
@@ -36,24 +39,22 @@ export function HeaderSearchBar() {
     };
   }, []);
 
-  // البحث المباشر مع Debounce (250ms)
+  // البحث المباشر مع Debounce (250ms) ومنع Race Conditions عبر requestIdRef
   useEffect(() => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
 
     const trimmed = query.trim();
+    const currentReqId = ++requestIdRef.current;
+
     if (!trimmed) {
-      setResults([]);
-      setIsLoading(false);
-      setIsOpen(false);
       return;
     }
 
-    setIsLoading(true);
-    setIsOpen(true);
-
     debounceTimerRef.current = setTimeout(async () => {
+      setIsLoading(true);
+      setIsOpen(true);
       try {
         const response = await searchService.searchCatalog({
           query: trimmed,
@@ -62,6 +63,8 @@ export function HeaderSearchBar() {
           userLat: selectedLocation?.isConfigured ? selectedLocation.lat : undefined,
           userLng: selectedLocation?.isConfigured ? selectedLocation.lng : undefined,
         });
+
+        if (currentReqId !== requestIdRef.current) return;
 
         const rawRestaurants = response?.restaurants?.items || response?.restaurants || [];
         const rawDishes = response?.dishes?.items || response?.dishes || [];
@@ -91,10 +94,13 @@ export function HeaderSearchBar() {
         const combined = [...formattedRestaurants, ...formattedDishes].slice(0, 7);
         setResults(combined);
       } catch (err) {
+        if (currentReqId !== requestIdRef.current) return;
         console.error('فشل جلب نتائج السيرش السريع:', err);
         setResults([]);
       } finally {
-        setIsLoading(false);
+        if (currentReqId === requestIdRef.current) {
+          setIsLoading(false);
+        }
       }
     }, 250);
 

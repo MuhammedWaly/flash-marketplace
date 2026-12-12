@@ -1,4 +1,3 @@
-import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Modal, Button } from '../../../components/ui';
 import { useCart } from '../../../context/CartContext';

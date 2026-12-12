@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Modal, Button } from '../../../components/ui';
-import { CircleDollarSign, ArrowDownLeft } from 'lucide-react';
+import { ArrowDownLeft } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters';
 
 export function RecordPayoutModal({ isOpen, onClose, merchant, onConfirm }) {
+  const [prevMerchantId, setPrevMerchantId] = useState(merchant?.id ?? null);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('InstaPay');
   const [referenceNumber, setReferenceNumber] = useState('');
@@ -11,14 +12,13 @@ export function RecordPayoutModal({ isOpen, onClose, merchant, onConfirm }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (merchant) {
-      setAmount('');
-      setReferenceNumber('');
-      setNotes('');
-      setError(null);
-    }
-  }, [merchant]);
+  if (merchant && merchant.id !== prevMerchantId) {
+    setPrevMerchantId(merchant.id);
+    setAmount('');
+    setReferenceNumber('');
+    setNotes('');
+    setError(null);
+  }
 
   if (!isOpen || !merchant) return null;
 

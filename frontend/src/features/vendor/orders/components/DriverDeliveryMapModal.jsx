@@ -1,22 +1,63 @@
-import React from 'react';
+import { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { MapPin, ExternalLink } from 'lucide-react';
 import { Modal, Button } from '../../../../components/ui';
+import { createCustomerPinIcon } from '../constants';
 
 /**
  * DriverDeliveryMapModal Component
  * Interactive modal showing customer delivery location on Leaflet map
  */
-export function DriverDeliveryMapModal({
-  order,
-  mapContainerRef,
-  onClose,
-  onCopyForDelivery,
-}) {
+export function DriverDeliveryMapModal({ order, onClose, onCopyForDelivery }) {
+  const mapContainerRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+
+  const lat = order?.deliveryLocation?.latitude || order?.latitude || order?.lat || 30.0382;
+  const lng = order?.deliveryLocation?.longitude || order?.longitude || order?.lng || 31.2117;
+
+  useEffect(() => {
+    if (!order) return;
+
+    const timer = setTimeout(() => {
+      if (!mapContainerRef.current) return;
+
+      if (!mapInstanceRef.current) {
+        const map = L.map(mapContainerRef.current, {
+          center: [lat, lng],
+          zoom: 15,
+          zoomControl: true,
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap contributors',
+        }).addTo(map);
+
+        L.marker([lat, lng], {
+          icon: createCustomerPinIcon(),
+        }).addTo(map);
+
+        mapInstanceRef.current = map;
+        setTimeout(() => map.invalidateSize(), 150);
+      } else {
+        mapInstanceRef.current.setView([lat, lng], 15);
+        mapInstanceRef.current.invalidateSize();
+      }
+    }, 120);
+
+    return () => {
+      clearTimeout(timer);
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
+    };
+  }, [order, lat, lng]);
+
   if (!order) return null;
 
   const orderId = order.orderNumber || order.orderId || order.id;
-  const lat = order.deliveryLocation?.latitude || order.latitude || order.lat || 30.0382;
-  const lng = order.deliveryLocation?.longitude || order.longitude || order.lng || 31.2117;
   const address =
     order.shippingAddress ||
     order.deliveryAddress ||
@@ -51,11 +92,7 @@ export function DriverDeliveryMapModal({
               <ExternalLink size={13} />
               <span>فتح في Google Maps</span>
             </a>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onCopyForDelivery(order)}
-            >
+            <Button variant="primary" size="sm" onClick={() => onCopyForDelivery(order)}>
               نسخ للطيار
             </Button>
           </div>
@@ -63,9 +100,8 @@ export function DriverDeliveryMapModal({
       }
     >
       <div className="space-y-3">
-        {/* تفاصيل العنوان المحدد بالدبوس */}
         <div className="p-3 bg-paper rounded-xl border border-rule flex items-start gap-2.5">
-          <MapPin size={18} className="text-accent flex-shrink-0 mt-0.5" />
+          <MapPin size={18} className="text-accent shrink-0 mt-0.5" />
           <div>
             <span className="text-[11px] text-ink-muted block">عنوان استلام العميل:</span>
             <span className="text-xs font-bold text-ink">{address}</span>
@@ -75,7 +111,6 @@ export function DriverDeliveryMapModal({
           </div>
         </div>
 
-        {/* الخريطة التفاعلية لموقع العميل */}
         <div className="relative w-full h-80 bg-paper-subtle rounded-xl border border-rule overflow-hidden shadow-inner">
           <div ref={mapContainerRef} className="w-full h-full" />
         </div>

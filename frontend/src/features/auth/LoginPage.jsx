@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AuthSplitBanner } from '../../components/shared/AuthSplitBanner';
+import { BrandLogo } from '../../components/shared/BrandLogo';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -12,7 +13,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [, setIsSubmitting] = useState(false);
 
   // لو المستخدم مسجل بالفعل، يتم تحويله لمكانه المخصص
   React.useEffect(() => {
@@ -57,16 +58,15 @@ export function LoginPage() {
       <AuthSplitBanner
         title="طعامك المفضل بدقة التوصيل المباشر"
         description="سجل دخولك لمتابعة طلباتك السابقة وإدارة عناوينك واستقبال العروض المخصصة لمنطقتك بدقة عالية."
-        copyright="© 2026 طلبلي. منصة طلب الطعام."
+        copyright="© 2026 Flash. منصة طلب الطعام بسرعة البرق."
       />
 
       {/* Side 2: Form Container */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-12 overflow-y-auto">
         <div className="w-full max-w-sm space-y-6 bg-surface border border-rule rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="md:hidden text-center mb-2">
-            <Link to="/" className="inline-flex items-center gap-2">
-              <span className="text-xl font-bold text-ink">طلبلي</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-accent inline-block" />
+            <Link to="/" className="group inline-flex">
+              <BrandLogo size="md" />
             </Link>
           </div>
 
