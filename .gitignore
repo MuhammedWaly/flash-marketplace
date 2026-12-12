@@ -53,6 +53,8 @@ ROADMAP.md
 appsettings.Local.json
 appsettings.Development.json
 appsettings.Production.json
+backend-publish.zip
+publish_out/
 *.env
 *.env.local
 .env
