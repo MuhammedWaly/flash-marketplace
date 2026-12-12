@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Update="appsettings.Development.json;appsettings.Local.json;appsettings.Example.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Multi-Vendor E-commerce Marketplace.Infrastructures\Multi-Vendor Marketplace.Infrastructures.csproj" />
     <ProjectReference Include="..\Multi-Vendor Marketplace.Application\Multi-Vendor Marketplace.Application.csproj" />
     <ProjectReference Include="..\Multi-Vendor Marketplace.Contracts\Multi-Vendor Marketplace.Contracts.csproj" />
